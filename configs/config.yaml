@@ -46,3 +46,17 @@ embedding:
 
 embedding_check:
   ks: [5, 10]             # baseline is reported for the top 5 and the top 10
+
+postfilter:
+  development_split: dev
+  expected_development_questions: 500
+  model_revision: e8c3b32edf5434bc2275fc9bab85f82640a19130
+  hnsw_m: 32
+  ef_construction: 200
+  candidate_counts: [5, 25, 100, 500]
+  ef_search_values: [32, 128, 512]
+  n_threads: 1
+  timing_pairs_per_stratum: 100
+  timing_repetitions: 3
+  timing_warmups: 1
+  overlap_target: 0.95

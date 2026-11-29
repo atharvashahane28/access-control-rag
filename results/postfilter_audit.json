@@ -1,0 +1,22 @@
+[
+  {
+    "split": "dev",
+    "pairs_per_configuration": 23062,
+    "configuration_pair_checks": 207558,
+    "independent_exact_reference_checks": 21,
+    "independent_candidate_filter_checks": 189,
+    "unauthorized_results": 0,
+    "original_test_artifacts_unchanged": true,
+    "selected_configuration": "c500_ef512"
+  },
+  {
+    "split": "test",
+    "pairs_per_configuration": 29839,
+    "configuration_pair_checks": 268551,
+    "independent_exact_reference_checks": 21,
+    "independent_candidate_filter_checks": 189,
+    "unauthorized_results": 0,
+    "original_test_artifacts_unchanged": true,
+    "selected_configuration": "c500_ef512"
+  }
+]

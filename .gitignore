@@ -221,6 +221,7 @@ __marimo__/
 
 # Project: keep large files out of git
 data/
+data.zip
 *.npy
 *.npz
 *.faiss

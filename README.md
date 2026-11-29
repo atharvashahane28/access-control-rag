@@ -1,26 +1,40 @@
-# Permission-Aware Retrieval Augmented Generation (RAG)
+# Permission-Aware RAG
 
-## Does Access Control Hurt RAG Answers? Measuring Strategy-Induced Quality Loss in Permission-Aware Vector Search
+**Research question:** How much answer quality does a permission-aware retrieval strategy lose relative to exact search over the same permitted documents, and which users are affected?
 
-Researchers: Atharva Shahane, Patricio Pizana
+Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty: Nick Koudas
 
-Faculty: Nick Koudas
+## Current checkpoint
 
-Institution: University of Toronto, CSC2508 (Advanced Data Systems)
+**Post-filtering retrieval experiments are complete.** Per-role indexes, in-search filtering, and LLM answer evaluation remain. Work is paused at this checkpoint; the next milestone is per-role HNSW indexes.
 
-## Setup
+See [TIMELINE.md](TIMELINE.md) for completed milestones, key results, and the ordered next steps.
+
+## How the experiments work
+
+- **Corpus:** all 57,600 cleaned FiQA passages, embedded with `all-mpnet-base-v2`.
+- **Permissions:** 20 synthetic departments, 60 overlapping roles, and 100 users. A pair is eligible only when the user can access at least one relevant passage.
+- **Development:** 500 questions / 23,062 eligible question-user pairs, used to select parameters.
+- **Test:** all 648 questions / 29,839 eligible pairs. Retrieval quality is evaluated on every pair for each of nine configurations.
+- **Timing:** 700 sampled pairs per split, one warm-up and three repetitions, one CPU thread. Reported p50/p95 summarize each pair's median request latency.
+- **Reference:** exact top-5 search over each user's permitted corpus. Exact-neighbor overlap and recall of permitted FiQA relevance labels are separate metrics.
+
+Post-filtering searches the shared HNSW index, removes forbidden candidates, and returns up to five passages without refilling. Candidate counts (5–500) are **not corpus sample sizes**. Development selected **500 candidates, efSearch=512**, frozen before test evaluation. These results measure retrieval, not generated-answer quality.
+
+## Setup and commands
+
+Run from the repository root. Settings live in [configs/config.yaml](configs/config.yaml).
 
 ```bash
 python3 -m venv env
 source env/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python -m src.hello
 ```
 
-All settings are in `configs/config.yaml`. Run every script from the repo root.
+On the existing Windows setup, use `.\.venv\Scripts\python.exe` instead of `python`. GPU embedding requires CUDA-enabled PyTorch; the verified environment is recorded in the [GPU run report](results/gpu_embedding_run.md).
 
-## Pipeline
+For a fresh data/embedding run, point `HF_HOME` at the project cache before embedding: `export HF_HOME="$PWD/data/hf-cache"` (bash) or `$env:HF_HOME = "$PWD\data\hf-cache"` (PowerShell).
 
 ```bash
 python -m src.data
@@ -30,39 +44,31 @@ python -m src.embed
 python -m src.check_embeddings
 python -m src.organization
 python -m src.reference
+```
+
+Post-filtering preparation requires the configured pinned model snapshot in `data/hf-cache/hub/`. Restore the existing cache/artifacts on this machine, or cache that revision before preparing a new run.
+
+```bash
+python -m src.postfilter --stage prepare
+python -m src.postfilter --stage dev
+python -m src.postfilter --stage test
+# Alternatively, run these stages in order:
+python -m src.postfilter --stage all
+
 python -m unittest discover -s tests -v
+python -m src.postfilter_audit
 ```
 
-On this Windows machine, use `.\.venv\Scripts\python.exe` instead of `python`.
-For embedding generation with the downloaded local model cache, set these
-PowerShell variables first:
+Completed stages refuse replacement without `--force`; `all` can reuse a validated preparation. After changing benchmark inputs/settings, use `--stage all --force` to rebuild the benchmark. Original test embeddings, organization, and reference are never overwritten. `test` requires a valid development selection and does not choose a new winner.
 
-```powershell
-$env:HF_HOME = "$PWD\data\hf-cache"
-$env:HF_HUB_OFFLINE = '1'
-```
+## Results and artifacts
 
-Organization and reference generation reuse saved embeddings and run on CPU.
-Completed artifacts are protected from replacement unless `--force` is supplied.
-Their metadata records configuration and input/artifact SHA-256 hashes; changed
-inputs require rebuilding downstream artifacts. Large files remain under ignored `data/`.
+| Report | Contents |
+|---|---|
+| [Development benchmark](results/postfilter_dev.md) | Parameter selection, full sweep, tables, and plots |
+| [Test benchmark](results/postfilter_test.md) | Frozen-selection results and full descriptive sweep |
+| [Audit summary](results/postfilter_audit.json) | Independent checks of all saved outputs |
+| [Organization](results/organization_summary.md) | Roles, users, permissions, and workload counts |
+| [Permitted reference](results/permitted_reference.md) | Exact-search retrieval baseline |
 
-Step 3 clusters passages into synthetic departments, creates overlapping roles
-and single-/multi-role users, and keeps every question-user pair with at least one
-permitted relevant passage. Questions are labeled home-only, cross-only, or mixed
-using only permitted relevant evidence. The initial role sizes and user counts are
-experimental defaults, not claims about real organizations. Results are in
-`results/organization_summary.md`.
-
-Step 4 saves exact permitted top-k passage rows and scores, aligned to the fixed
-workload. `src.reference.load_reference(cfg)` loads the validated artifacts for
-later strategy comparisons. `results/permitted_reference.md` reports retrieval of
-permitted FiQA relevance labels. This differs from ANN recall against the exact
-permitted top-k, which later strategies must also measure. Current search timings
-are amortized batch timings, not per-request latency measurements.
-
-See [TIMELINE.md](TIMELINE.md) for the completed milestones, validation summary,
-and ordered next steps. Detailed results are in
-[the GPU run report](results/gpu_embedding_run.md),
-[the organization report](results/organization_summary.md), and
-[the exact permitted-reference report](results/permitted_reference.md).
+Small aggregate CSVs and plots are in `results/postfilter_*`. Large generated artifacts are under ignored `data/`; the benchmark uses `data/benchmarks/postfilter/<model>/`. Datasets, vectors, raw results, indexes, model caches, `data.zip`, and local environments are **not included in Git**. A fresh clone needs these regenerated or restored before reproducing the experiments.
