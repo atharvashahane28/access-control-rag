@@ -29,9 +29,9 @@ Install dependencies while you have internet. The ZIP contains project artifacts
 
 ## 2. Restore the data checkpoint
 
-Download **`access-control-rag-checkpoint-2026-12-15.zip`** (790,340,937 bytes; approximately 790 MB) from the [Professional Drive checkpoint folder](https://drive.google.com/drive/folders/1z_avk3gBdc2zDycYx7I3EL1KP7Ygjy0I).
+Download **`access-control-rag-checkpoint-2026-12-15.zip`** (790,340,937 bytes; approximately 790 MB) from your Professional Google Drive account, inside the folder **`access-control-rag-checkpoint-2026-12-15`**. Private Drive URLs are omitted from this repository.
 
-**Upload status at handoff:** the ZIP was prepared and verified locally; its manual Drive upload has not yet been confirmed. Before leaving, upload `E:\Advanced_DS\access-control-rag-checkpoint-2026-12-15.zip` to that folder. The older Drive `data.zip` is from November 17 and lacks the post-filtering benchmark.
+**Upload verified December 15, 2026:** Drive's file size, SHA-256, and MD5 match the verified local archive. Its 202 payload files include the complete model and all saved experiment artifacts; 24 embedded manifests and 109 artifact hash links were checked. Use this dated checkpoint: the older Drive `data.zip` is from November 17 and lacks the post-filtering benchmark.
 
 Open the checkpoint ZIP and copy **only its `data/` folder** into your fresh clone. Keep the current source, configuration, and documentation from Git. The result should be:
 
