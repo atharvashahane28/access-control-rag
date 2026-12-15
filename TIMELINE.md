@@ -45,4 +45,4 @@ Details: [development report](results/postfilter_dev.md), [test report and plots
 4. **Add the LLM experiment:** choose generator and separate judge, freeze prompts, define sampling of about 300 questions/user pairs, and manually check about 50 judgments.
 5. **Write the final analysis:** connect retrieval losses to answer quality and cost. Pursue stretch goals only if time remains.
 
-Code, tests, configuration, documentation, and small result reports/plots belong in Git. Dataset files, embeddings, indexes, raw outputs, caches, `data.zip`, and local environments remain excluded. Reproduction commands and artifact locations are in [README.md](README.md).
+Code, tests, configuration, documentation, and small result reports/plots belong in Git. Dataset files, embeddings, indexes, raw outputs, caches, `data.zip`, and local environments remain excluded. For another computer, follow [SETUP.md](SETUP.md); full pipeline commands and artifact locations are in [README.md](README.md).

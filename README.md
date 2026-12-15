@@ -10,6 +10,8 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 See [TIMELINE.md](TIMELINE.md) for completed milestones, key results, and the ordered next steps.
 
+**Working from another computer? Start with [SETUP.md](SETUP.md): clone, install pinned CPU dependencies, restore the checkpoint, and validate.** A GPU is not needed to continue retrieval work.
+
 ## How the experiments work
 
 - **Corpus:** all 57,600 cleaned FiQA passages, embedded with `all-mpnet-base-v2`.
@@ -24,6 +26,8 @@ Post-filtering searches the shared HNSW index, removes forbidden candidates, and
 ## Setup and commands
 
 Run from the repository root. Settings live in [configs/config.yaml](configs/config.yaml).
+
+The commands below describe the original full pipeline. For continuing from saved artifacts, follow [the new-machine setup](SETUP.md) and use `requirements-cpu.txt` instead.
 
 ```bash
 python3 -m venv env

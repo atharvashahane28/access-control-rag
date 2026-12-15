@@ -1,0 +1,10 @@
+# Retrieval development and saved-artifact audits; no PyTorch/CUDA required.
+# Versions recorded for the verified November 29 checkpoint (Python 3.13.6).
+faiss-cpu==1.16.0
+numpy==2.5.5
+pandas==3.1.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+pyyaml==6.0.3
+tqdm==4.70.1
+threadpoolctl==3.8.0
