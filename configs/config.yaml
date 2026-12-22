@@ -65,3 +65,4 @@ per_role:                 # one HNSW index per role; build settings match postfi
   hnsw_m: 32
   ef_construction: 200
   n_threads: 1
+  ef_search_values: [32, 128, 512]

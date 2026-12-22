@@ -4,7 +4,8 @@ import unittest
 import numpy as np
 
 from src.config import load_config
-from src.per_role import build_role_index, role_passage_rows
+from src.per_role import build_role_index, merge_results, role_passage_rows, search_user
+from src.reference import exact_permitted_search
 
 
 def small_corpus():
@@ -48,6 +49,68 @@ class BuildTests(unittest.TestCase):
         cfg = load_config()
         for name in ("hnsw_m", "ef_construction", "n_threads"):
             self.assertEqual(cfg["per_role"][name], cfg["postfilter"][name])
+
+
+class MergeTests(unittest.TestCase):
+    def test_duplicates_are_kept_once_and_best_scores_win(self):
+        first = (np.array([7, 3]), np.array([.9, .5], dtype=np.float32))
+        second = (np.array([7, 4]), np.array([.9, .8], dtype=np.float32))
+        rows, scores = merge_results([first, second], 2)
+        self.assertEqual(rows.tolist(), [7, 4])
+        np.testing.assert_allclose(scores, [.9, .8])
+
+    def test_short_results_are_padded(self):
+        rows, scores = merge_results([(np.array([2]), np.array([.4], dtype=np.float32))], 3)
+        self.assertEqual(rows.tolist(), [2, -1, -1])
+        self.assertTrue(np.isneginf(scores[1:]).all())
+
+
+class SearchTests(unittest.TestCase):
+    """Two overlapping roles: departments {0, 1} and {1}. Department 2 is forbidden to both."""
+    def setUp(self):
+        cfg = load_config()
+        self.k, settings = cfg["retrieval"]["k"], cfg["per_role"]
+        self.efforts = settings["ef_search_values"]
+        self.vectors, self.departments = small_corpus()
+        self.queries = np.random.default_rng(7).normal(size=(40, 8)).astype(np.float32)
+        roles = [{"role_id": "medium_00", "department_ids": [0, 1]},
+                 {"role_id": "low_01", "department_ids": [1]},
+                 {"role_id": "low_02", "department_ids": [2]}]
+        self.indexes = {role["role_id"]: build_role_index(
+            self.vectors, self.departments, role, settings, cfg["seed"]) for role in roles}
+        self.users = [({"role_ids": ["low_01"]}, {1}),
+                      ({"role_ids": ["medium_00", "low_01"]}, {0, 1}),
+                      ({"role_ids": ["medium_00", "low_02"]}, {0, 1, 2})]
+
+    def test_no_forbidden_or_duplicate_passages_at_any_effort(self):
+        for user, allowed in self.users:
+            for effort in self.efforts:
+                for query in self.queries:
+                    rows, _ = search_user(self.indexes, user, query, self.k, {"ef_search": effort})
+                    self.assertEqual(len(set(rows.tolist())), self.k)
+                    self.assertTrue(set(self.departments[rows].tolist()) <= allowed)
+
+    def test_high_effort_matches_exact_search(self):
+        for user, allowed in self.users:
+            permitted = np.flatnonzero(np.isin(self.departments, list(allowed)))
+            expected, expected_scores, _, _ = exact_permitted_search(
+                self.vectors, self.queries, permitted, self.k)
+            for position, query in enumerate(self.queries):
+                rows, scores = search_user(
+                    self.indexes, user, query, self.k, {"ef_search": max(self.efforts)})
+                self.assertEqual(rows.tolist(), expected[position].tolist())
+                np.testing.assert_allclose(scores, expected_scores[position], rtol=1e-5)
+
+    def test_role_smaller_than_k_returns_a_short_result(self):
+        cfg = load_config()
+        departments = np.array([0, 0] + [1] * 58)
+        built = build_role_index(self.vectors, departments, {"role_id": "low_00", "department_ids": [0]},
+                                 cfg["per_role"], cfg["seed"])
+        rows, scores = search_user({"low_00": built}, {"role_ids": ["low_00"]}, self.queries[0],
+                                   self.k, {"ef_search": min(self.efforts)})
+        self.assertEqual(set(rows[:2].tolist()), {0, 1})
+        self.assertEqual(rows[2:].tolist(), [-1] * (self.k - 2))
+        self.assertTrue(np.isneginf(scores[2:]).all())
 
 
 if __name__ == "__main__":
