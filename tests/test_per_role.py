@@ -1,10 +1,15 @@
 """Per-role index tests on small made-up data; no checkpoint needed."""
+from copy import deepcopy
 import unittest
 
 import numpy as np
+import pandas as pd
 
 from src.config import load_config
-from src.per_role import build_role_index, merge_results, role_passage_rows, search_user
+from src.organization import build_workload
+from src.per_role import (build_role_index, configurations, evaluate_quality, merge_results,
+                          role_passage_rows, search_role, search_user)
+from src.postfilter_benchmark import build_hnsw, evaluate_quality as evaluate_postfilter
 from src.reference import exact_permitted_search
 
 
@@ -111,6 +116,75 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(set(rows[:2].tolist()), {0, 1})
         self.assertEqual(rows[2:].tolist(), [-1] * (self.k - 2))
         self.assertTrue(np.isneginf(scores[2:]).all())
+
+
+class QualityTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg = load_config()
+        self.k, self.settings = self.cfg["retrieval"]["k"], self.cfg["per_role"]
+        self.vectors, self.departments = small_corpus()
+        self.passage_ids = [f"p{row}" for row in range(60)]
+        self.question_ids = [f"q{row}" for row in range(6)]
+        self.queries = np.random.default_rng(7).normal(size=(6, 8)).astype(np.float32)
+        roles = [{"role_id": "medium_00", "department_ids": [0, 1]},
+                 {"role_id": "low_01", "department_ids": [1]},
+                 {"role_id": "low_02", "department_ids": [2]}]
+        self.users = [
+            {"user_id": "low", "access_level": "low", "home_department": 1,
+             "role_ids": ["low_01"], "department_ids": [1]},
+            {"user_id": "medium", "access_level": "medium", "home_department": 0,
+             "role_ids": ["medium_00", "low_02"], "department_ids": [0, 1, 2]}]
+        # Question i is answered by passages i and i + 10, which are in different departments.
+        labels = [(i, row) for i in range(6) for row in (i, i + 10)]
+        qrels = pd.DataFrame([{"question_id": f"q{i}", "passage_id": f"p{row}"} for i, row in labels])
+        self.relevant = {f"q{i}": [(f"p{row}", row) for row in (i, i + 10)] for i in range(6)}
+        self.workload = build_workload(
+            self.passage_ids, self.question_ids, self.departments, qrels, self.users)
+        self.masks = {user["user_id"]: np.isin(self.departments, user["department_ids"])
+                      for user in self.users}
+        self.reference = np.array([exact_permitted_search(
+            self.vectors, self.queries[[int(pair.question_id[1:])]],
+            np.flatnonzero(self.masks[pair.user_id]), self.k)[0][0] for pair in self.workload.itertuples()])
+        self.indexes = {role["role_id"]: build_role_index(
+            self.vectors, self.departments, role, self.settings, self.cfg["seed"]) for role in roles}
+        self.configuration = configurations(self.cfg)[-1]
+
+    def evaluate(self, masks=None):
+        results = {role_id: search_role(built, self.queries, self.k, self.configuration)
+                   for role_id, built in self.indexes.items()}
+        return evaluate_quality(results, self.question_ids, self.workload, self.reference,
+                                self.passage_ids, masks or self.masks, self.users, self.relevant, self.k)
+
+    def test_high_effort_has_full_overlap_and_matches_single_requests(self):
+        rows, scores, metrics = self.evaluate()
+        self.assertTrue((metrics.exact_overlap == 1).all())
+        users = {user["user_id"]: user for user in self.users}
+        for pair in self.workload.itertuples():
+            single, single_scores = search_user(
+                self.indexes, users[pair.user_id], self.queries[int(pair.question_id[1:])],
+                self.k, self.configuration)
+            self.assertEqual(rows[pair.workload_id].tolist(), single.tolist())
+            np.testing.assert_allclose(scores[pair.workload_id], single_scores, rtol=1e-5)
+
+    def test_same_columns_as_postfiltering(self):
+        shared, _ = build_hnsw(self.vectors, self.cfg["postfilter"], self.cfg["seed"])
+        _, _, expected = evaluate_postfilter(
+            shared, self.queries, self.question_ids, self.workload, self.reference, self.passage_ids,
+            self.masks, self.relevant, {"candidate_count": 25, "ef_search": 128}, self.k)
+        self.assertEqual(self.evaluate()[2].columns.tolist(), expected.columns.tolist())
+
+    def test_forbidden_results_stop_the_evaluation(self):
+        masks = {user: np.zeros(60, dtype=bool) for user in self.masks}
+        with self.assertRaisesRegex(ValueError, "Unauthorized"):
+            self.evaluate(masks)
+
+    def test_configurations_come_from_settings(self):
+        self.assertEqual([c["name"] for c in configurations(self.cfg)], ["ef32", "ef128", "ef512"])
+        for invalid in ([], [self.k - 1], [32.0]):
+            cfg = deepcopy(self.cfg)
+            cfg["per_role"]["ef_search_values"] = invalid
+            with self.assertRaises(ValueError):
+                configurations(cfg)
 
 
 if __name__ == "__main__":

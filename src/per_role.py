@@ -1,7 +1,9 @@
 """Per-role HNSW indexes: each role gets its own index of only the passages it may see."""
 import numpy as np
+import pandas as pd
 
-from src.postfilter_benchmark import build_hnsw, parameters
+from src.postfilter_benchmark import build_hnsw, exact_overlap, parameters
+from src.reference import relevance_metrics
 
 
 def role_passage_rows(departments, role):
@@ -25,12 +27,27 @@ def build_role_index(passage_vectors, departments, role, settings, seed):
     return {"role_id": role["role_id"], "index": index, "rows": rows, "build_seconds": seconds}
 
 
-def search_role(built, query, k, configuration):
-    """Search one role's index; return corpus rows and scores, best first."""
+def configurations(cfg):
+    """One configuration per efSearch value, the only setting that varies."""
+    efforts = sorted(set(cfg["per_role"]["ef_search_values"]))
+    if not efforts or any(not isinstance(v, int) or v < cfg["retrieval"]["k"] for v in efforts):
+        raise ValueError("Per-role efSearch values must be integers >= k")
+    return [{"name": f"ef{ef}", "ef_search": ef} for ef in efforts]
+
+
+def search_role(built, queries, k, configuration):
+    """Search one role's index with one or more questions.
+
+    Returns corpus rows and scores with one line per question, best first,
+    padded with row -1 and score -inf.
+    """
     scores, local = built["index"].search(
-        np.ascontiguousarray(query[None, :], dtype=np.float32), k, params=parameters(configuration))
-    found = local[0] >= 0
-    return built["rows"][local[0][found]], scores[0][found]
+        np.ascontiguousarray(queries, dtype=np.float32), k, params=parameters(configuration))
+    found = local >= 0
+    rows = np.full(local.shape, -1, dtype=np.int64)
+    rows[found] = built["rows"][local[found]]
+    scores[~found] = -np.inf
+    return rows, scores
 
 
 def merge_results(results, k):
@@ -42,7 +59,8 @@ def merge_results(results, k):
     best = {}
     for rows, scores in results:
         for row, score in zip(rows.tolist(), scores.tolist()):
-            best[row] = max(score, best.get(row, -np.inf))
+            if row >= 0:
+                best[row] = max(score, best.get(row, -np.inf))
     top = sorted(best.items(), key=lambda item: (-item[1], item[0]))[:k]
     merged_rows = np.full(k, -1, dtype=np.int64)
     merged_scores = np.full(k, -np.inf, dtype=np.float32)
@@ -56,5 +74,39 @@ def search_user(role_indexes, user, query, k, configuration):
 
     `role_indexes` maps each role_id to the output of build_role_index.
     """
-    return merge_results(
-        [search_role(role_indexes[role_id], query, k, configuration) for role_id in user["role_ids"]], k)
+    results = [search_role(role_indexes[role_id], query[None, :], k, configuration)
+               for role_id in user["role_ids"]]
+    return merge_results([(rows[0], scores[0]) for rows, scores in results], k)
+
+
+def evaluate_quality(role_results, question_ids, workload, reference_rows,
+                     passage_ids, allowed_masks, users, relevant, k):
+    """Measure accuracy on every question-user pair, with the same columns as post-filtering.
+
+    `role_results` maps each role_id to search_role's output for all questions, so
+    each role index is searched once instead of once per user. This shortcut is for
+    accuracy only; timing must search again for every request.
+    """
+    query_rows = {qid: row for row, qid in enumerate(question_ids)}
+    user_roles = {user["user_id"]: user["role_ids"] for user in users}
+    all_rows = np.full((len(workload), k), -1, dtype=np.int64)
+    all_scores = np.full((len(workload), k), -np.inf, dtype=np.float32)
+    records = []
+    for pair in workload.to_dict("records"):
+        wid, question = pair["workload_id"], query_rows[pair["question_id"]]
+        allowed = allowed_masks[pair["user_id"]]
+        rows, scores = merge_results(
+            [(role_results[role_id][0][question], role_results[role_id][1][question])
+             for role_id in user_roles[pair["user_id"]]], k)
+        valid_rows = rows[rows >= 0]
+        if not allowed[valid_rows].all():
+            raise ValueError("Unauthorized per-role results")
+        wanted = {pid for pid, row in relevant[pair["question_id"]] if allowed[row]}
+        if len(wanted) != pair["n_relevant_permitted"]:
+            raise ValueError("Workload relevance counts no longer match permissions")
+        all_rows[wid], all_scores[wid] = rows, scores
+        records.append({**pair, "exact_overlap": exact_overlap(rows, reference_rows[wid]),
+                        **relevance_metrics([passage_ids[r] for r in valid_rows], wanted, k),
+                        "n_returned": len(valid_rows), "short_result": int(len(valid_rows) < k),
+                        "empty_result": int(len(valid_rows) == 0), "unauthorized_results": 0})
+    return all_rows, all_scores, pd.DataFrame(records)
