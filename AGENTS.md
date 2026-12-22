@@ -7,7 +7,7 @@ This file is for any AI coding agent working in this repository (Codex, Claude C
 ## 1. Start of every session
 
 1. `git pull` on `main`, then look at open pull requests to see what the other teammate is changing.
-2. Read `TIMELINE.md`: **Section 5 (Schedule)** for what is due now, **Section 3 (Status tracker)**, **Section 3a (Handover notes)** and **Section 6 (Decision log)**.
+2. Read `TIMELINE.md`: **Section 5 (Plan)** for what comes next, **Section 3 (Status tracker)**, **Section 3a (Handover notes)** and **Section 6 (Decision log)**.
 3. **Do not re-decide anything in the Decision log.** If you think a logged decision is wrong, say so to your human and in the PR, but do not change course on your own.
 4. Confirm which step and which track you are working on before writing code.
 
@@ -38,7 +38,7 @@ This file is for any AI coding agent working in this repository (Codex, Claude C
 
 ## 4. Tracks and the files they own
 
-Until the Dec 21 checkpoint, work runs in two tracks (see `TIMELINE.md` Section 5).
+Until the Step 8 checkpoint (phase 4 in `TIMELINE.md` Section 5), work runs in two tracks.
 
 | Track | Owner | Owns | Shared files it may touch |
 |---|---|---|---|
@@ -61,7 +61,7 @@ These two files are the contract between the tracks. Do not change their format 
 | `access_level` | `low`, `medium` or `high` |
 | `question_type` | `in_department`, `cross_department` or `mixed` |
 
-**`results/operating_points.json`** (written by Track R at the Dec 21 checkpoint; used by Track G). A list with one entry per operating point:
+**`results/operating_points.json`** (written by Track R at the Step 8 checkpoint; used by Track G). A list with one entry per operating point:
 
 ```json
 [
