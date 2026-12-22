@@ -3,20 +3,21 @@
 **Project:** Does Access Control Hurt RAG Answers? Measuring Strategy-Induced Quality Loss in Permission-Aware Vector Search
 **Team:** Atharva Shahane, Patricio Pizaña
 **Source of truth for the plan:** the course project proposal
-**Due:** December 31, 2026. **Internal target:** December 27, 2026 (Dec 28 to 31 is buffer).
-**Last updated:** December 21, 2026 (track owners added)
+**Due:** December 31, 2026. There is no day-by-day schedule: work happens when it can, in the order set out in Section 5.
+**Last updated:** December 21, 2026 (track owners added; dated schedule replaced by an ordered plan)
 
 ---
 
 ## How to use this document
 
-This is the shared plan for the whole project. It lists every step from start to finish, in order, and the day-by-day schedule to the deadline.
+This is the shared plan for the whole project. It lists every step from start to finish, in order, and the phases that lead to the deadline.
 
-- Check the **Schedule** (Section 5) for what is due today, the **Status tracker** (Section 3) for where the project stands, the **Handover notes** (Section 3a) for anything left open, and the **Decision log** (Section 6) for choices already made. Do not re-decide things that are logged there.
+- Check the **Plan** (Section 5) for what comes next, the **Status tracker** (Section 3) for where the project stands, the **Handover notes** (Section 3a) for anything left open, and the **Decision log** (Section 6) for choices already made. Do not re-decide things that are logged there.
 - When you finish a step or make a decision, update this document in the same pull request as the code.
 
 Ground rules:
 
+- **No day-by-day dates.** The only fixed date is the Dec 31 deadline. Work follows the order of the phases in Section 5.
 - **Every change goes through a pull request** from a feature branch into `main`.
 - **Coding agents follow `AGENTS.md`** (Claude Code reads it through `CLAUDE.md`). It holds the hard rules, the files each track owns and the format of the two hand-off files.
 - **Hardware is decided when a step needs it.** Step 9 is the next step that does.
@@ -57,12 +58,12 @@ Status values: Not started / In progress / Done / Skipped.
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
 | 6 | Implement the three strategies | In progress | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes and in-search filtering not started. |
 | 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`). Per-role and in-search still to run. |
-| 8 | Checkpoint: review retrieval results | Not started | Due Dec 21. |
+| 8 | Checkpoint: review retrieval results | Not started | Hard stop before generation (phase 4). |
 | 9 | Build the RAG pipeline | Not started | Can start now; does not depend on Steps 6 to 8. |
 | 10 | Generate answers | Not started | |
 | 11 | Judge the answers | Not started | |
 | 12 | Run the analyses | Not started | |
-| 13 | Stretch goals | Skipped (planned) | Only if Dec 28 to 30 is free. |
+| 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |
 | 15 | Final checks and submission | Not started | |
 
@@ -198,12 +199,12 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 ---
 
-### Step 8: Checkpoint, review retrieval results (Dec 21)
+### Step 8: Checkpoint, review retrieval results
 
 **What to do:**
 - Answer from the Step 7 results: do strategies differ from the reference, and where? Is loss concentrated in low-access users or cross-department questions? How often are results short or empty?
 - Pick **2 operating points per strategy**: one lossy and one near-exact. Log them.
-- Decide whether anything from Step 13 is worth attempting in the buffer days.
+- Decide whether anything from Step 13 is worth attempting, given the time left.
 
 **Ideal result:** A short written summary of retrieval findings (first draft of the report's retrieval section) and the logged operating points.
 
@@ -257,7 +258,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 ---
 
-### Step 13: Stretch goals (only if Dec 28 to 30 is free)
+### Step 13: Stretch goals (only if time remains)
 
 - **HoneyBee-style partitions** as a fourth strategy.
 - **Answer-aware tuning:** cost of hitting a 0.95 recall target versus an answer-quality target. The post-filtering selection rule (0.95 overlap at every level) is already a first half of this.
@@ -283,31 +284,28 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 ---
 
-## 5. Schedule
+## 5. Plan to the deadline
 
-**Due December 31. Internal target December 27.** From Dec 17 to Dec 21 the work runs in two parallel tracks; from Dec 22 both teammates work on the rest together.
+**Due December 31, 2026.** There are no day-by-day dates. Work happens when it can, in the order of the phases below; each phase ends at a clean stopping point. In phases 1 to 3 the two tracks run in parallel; from phase 4 both teammates work together.
 
 **Track R (Retrieval):** finish per-role indexes and in-search filtering, run the Step 7 experiments for them, and prepare the Step 8 comparison. **Owner: Atharva.**
 
 **Track G (Generation):** build the RAG pipeline, choose the generator and the judge, write the rubric and draw the 300-pair sample, then run generation and judging. **Owner: Patricio.**
 
-| Day | Track R (Retrieval) | Track G (Generation) | Done when |
+| Phase | Track R (Retrieval) | Track G (Generation) | Done when |
 |---|---|---|---|
-| **Thu Dec 17** | Restore the checkpoint (Section 3a). Start **per-role indexes** | Choose **hardware** and **generator**. Write the fixed prompt, including the rule for short and empty results | Both teammates on the same data; Dec 17 decisions logged |
-| **Fri Dec 18** | Per-role indexes built and tested | Pipeline answers 5 to 10 questions from reference context; read by eye | Two working pieces |
-| **Sat Dec 19** | **In-search filtering:** check FAISS behaviour, implement, test | Choose the **judge** and write the rubric. Draw and save the **300-pair sample** | All three strategies implemented |
-| **Sun Dec 20** | Step 7 sweeps for per-role and in-search on dev and test; measure memory | Trial run: generate and judge about 20 pairs; estimate full run time | Retrieval results for all strategies; run-time estimate |
-| **Mon Dec 21** | **Step 8 checkpoint, together (hard stop):** pick 2 operating points per strategy. Start **generation** | | Operating points logged; generation running |
-| **Tue Dec 22** | Start the **report**: introduction, background, method, retrieval results | Generation finishes; start **judging**. Both teammates hand-label the same 50 judgments independently | Every answer generated |
-| **Wed Dec 23** | **Step 12 analyses** | Judge-versus-human agreement; fix rubric and re-run if below ~80% | Every answer judged; first plots |
-| **Thu Dec 24 – Fri Dec 25** | Slack, light work only: finish plots, write answer results | | |
-| **Sat Dec 26** | **Full report draft and slides**, both teammates edit | Re-run analysis scripts from a clean checkout; check every number | Report complete |
-| **Sun Dec 27** | Final read-through. **Internal target reached** | | Ready to submit |
-| **Mon Dec 28 – Thu Dec 31** | **Buffer.** Absorb any slip; optionally Step 13; submit by Dec 31 | | Submitted |
+| **1. Set up** | Restore the checkpoint (Section 3a). Start **per-role indexes** | Choose **hardware** and **generator**. Write the fixed prompt, including the rule for short and empty results | Both teammates on the same data; decisions logged |
+| **2. Build** | Per-role indexes built and tested. Then **in-search filtering**: check FAISS behaviour, implement, test | Pipeline answers 5 to 10 questions from reference context; read by eye. Choose the **judge** and write the rubric. Draw and save the **300-pair sample** | All three strategies implemented; pipeline and judge working |
+| **3. Measure** | Step 7 sweeps for per-role and in-search on dev and test; measure memory | Trial run: generate and judge about 20 pairs; estimate the full run time | Retrieval results for all strategies; run-time estimate |
+| **4. Checkpoint (together, hard stop)** | **Step 8:** pick 2 operating points per strategy; write `results/operating_points.json` | Start **generation** (can run unattended) | Operating points logged; generation running |
+| **5. Answers** | Start the **report**: introduction, background, method, retrieval results | Generation finishes; run **judging**. Both teammates hand-label the same 50 judgments independently; measure agreement and fix the rubric if below ~80% | Every answer judged |
+| **6. Analyse and write (together)** | **Step 12 analyses**, then the **full report draft and slides**; both teammates edit | | Draft complete |
+| **7. Finish (together)** | **Step 15:** re-run the analysis scripts from a clean checkout, check every number, submit by Dec 31 | | Submitted |
 
 **Gates and rules:**
-- **Dec 21 is the critical gate.** Generation cannot start until operating points are chosen. If retrieval slips, start generation with post-filtering operating points (already available) and the reference, and add the other strategies when ready.
-- **Size the LLM run on Dec 20** from the trial. If generation plus judging would take more than about a day, cut scope that day, not later.
+- **Phase 4 is the critical gate.** Generation cannot start until operating points are chosen. If retrieval runs late, start generation with post-filtering operating points (already available) and the reference, and add the other strategies when ready.
+- **Size the LLM run in phase 3** from the trial. If generation plus judging would take more than about a day, cut scope then, not later.
+- **Leave real time for writing.** Start the report as soon as the retrieval side reaches phase 5; do not leave all of it to the final days before Dec 31.
 
 **If behind, cut in this order:**
 1. Step 13.
@@ -351,12 +349,13 @@ Record every choice here so it is not re-decided.
 | Dec 16, 2026 | **Agents coordinate through the repo.** `AGENTS.md` is the shared rule file for every coding agent; `TIMELINE.md` is the shared state, updated in every PR (own Status rows, new Decision log rows at the bottom). | The agents cannot talk to each other directly, so the repo is the one place both read and write. |
 | Dec 16, 2026 | **Hand-off files between tracks:** `results/answer_sample.csv` (the 300-pair sample) and `results/operating_points.json` (the Step 8 operating points), in the formats defined in `AGENTS.md`. Each track owns its own files and its own `configs/config.yaml` blocks. | Fixes the contract between the tracks before either side writes code, so the two agents do not clash. |
 | Dec 21, 2026 | **Track owners:** Atharva owns Track R (Retrieval); Patricio owns Track G (Generation). From Dec 22 both work on the remaining steps together. | Agreed by both teammates. |
+| Dec 21, 2026 | **No dated schedule.** The day-by-day schedule and the Dec 27 internal target (Dec 16 rows above) are replaced by an ordered plan of phases (Section 5). The only fixed date is the Dec 31 deadline. Two operating points per strategy and the cut order still stand; Step 13 is attempted only if time remains. | Both teammates work when they can, so fixed days would not be followed. |
 
 ## 7. Open questions
 
 | Question | Needed by |
 |---|---|
-| What format and length does the course require for the report and presentation? | Dec 18 |
-| What hardware will the generator and judge run on (CSLab GPU nodes or an RTX 2070, 8 GB)? | Dec 17 |
-| Which generator and which judge model? | Dec 17 (generator), Dec 19 (judge) |
-| How does FAISS treat forbidden nodes in an HNSW search with an ID selector? | Dec 19 |
+| What format and length does the course require for the report and presentation? | Phase 1 |
+| What hardware will the generator and judge run on (CSLab GPU nodes or an RTX 2070, 8 GB)? | Phase 1 |
+| Which generator and which judge model? | Phase 1 (generator), phase 2 (judge) |
+| How does FAISS treat forbidden nodes in an HNSW search with an ID selector? | Phase 2 |
