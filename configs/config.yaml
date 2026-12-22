@@ -60,3 +60,8 @@ postfilter:
   timing_repetitions: 3
   timing_warmups: 1
   overlap_target: 0.95
+
+per_role:                 # one HNSW index per role; build settings match postfilter for a fair comparison
+  hnsw_m: 32
+  ef_construction: 200
+  n_threads: 1
