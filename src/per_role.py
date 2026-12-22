@@ -1,10 +1,12 @@
-"""Per-role HNSW indexes: python -m src.per_role --stage {build,dev,test} [--force].
+"""Per-role HNSW indexes: python -m src.per_role --stage {build,dev,test,memory} [--force].
 
-Each role gets its own index of only the passages it may see. Run the stages in
-order: test refuses to start until dev has frozen a setting. Large outputs go to
-data/benchmarks/per_role/<model>/; the shared checkpoint files are only read.
+Each role gets its own index of only the passages it may see. Run build first, then
+dev, then test: test refuses to start until dev has frozen a setting. memory only
+needs build. Large outputs go to data/benchmarks/per_role/<model>/; the shared
+checkpoint files are only read.
 """
 import argparse
+from pathlib import Path
 import time
 
 import faiss
@@ -317,15 +319,62 @@ def sweep(cfg, split, force=False):
         print(f"Frozen setting: {choice['configuration']['name']}; target met={choice['target_met']}", flush=True)
 
 
+def process_memory():
+    """Bytes of RAM this process is using now (Linux only)."""
+    status = Path("/proc/self/status")
+    if not status.exists():
+        raise ValueError("The memory stage reads /proc and needs Linux or WSL")
+    line = next(line for line in status.read_text().splitlines() if line.startswith("VmRSS:"))
+    return int(line.split()[1]) * 1024
+
+
+def memory_added_by(load):
+    """Return what load() returns and how much RAM the process gained."""
+    before = process_memory()
+    loaded = load()
+    return loaded, process_memory() - before
+
+
+def measure_memory(cfg, force=False):
+    """Compare the RAM needed to hold the shared index and all the role indexes.
+
+    The shared index is loaded first, before other data, and kept loaded so that
+    the role indexes cannot reuse its memory.
+    """
+    folder = benchmark_dir(cfg) / "memory"
+    writable(folder, force)
+    shared_folder = postfilter_dir(cfg) / "shared"
+    shared_meta = checked_manifest(shared_folder, postfilter_signature(cfg))
+    shared, shared_ram = memory_added_by(lambda: faiss.read_index(str(shared_folder / "shared.faiss")))
+    org = load_organization(cfg)
+    role_indexes, roles_ram = memory_added_by(lambda: load_role_indexes(cfg, org))
+    roles_folder = benchmark_dir(cfg) / "indexes"
+    roles_meta = read_json(roles_folder / "meta.json")
+    results = {
+        "shared_index": {"n_passages": shared.ntotal, "ram_bytes": shared_ram,
+                         "serialized_bytes": shared_meta["serialized_bytes"]},
+        "role_indexes": {"n_passages": sum(built["index"].ntotal for built in role_indexes.values()),
+                         "ram_bytes": roles_ram, "serialized_bytes": roles_meta["total_serialized_bytes"]}}
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "meta.json").unlink(missing_ok=True)
+    manifest(folder, {"shared_meta_sha256": file_hash(shared_folder / "meta.json"),
+                      "indexes_meta_sha256": file_hash(roles_folder / "meta.json")}, [], **results)
+    for name, result in results.items():
+        print(f"{name}: {result['n_passages']} stored passages, {result['ram_bytes'] / 2**20:.1f} MiB RAM, "
+              f"{result['serialized_bytes'] / 2**20:.1f} MiB on disk", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("build", "dev", "test"), required=True)
+    parser.add_argument("--stage", choices=("build", "dev", "test", "memory"), required=True)
     parser.add_argument("--force", action="store_true", help="replace this stage's own outputs")
     args = parser.parse_args()
     cfg = load_config()
     set_seed(cfg["seed"])
     if args.stage == "build":
         build_all(cfg, args.force)
+    elif args.stage == "memory":
+        measure_memory(cfg, args.force)
     else:
         sweep(cfg, args.stage, args.force)
 

@@ -13,9 +13,10 @@ from src.config import load_config
 from src.organization import build_workload
 from src.embed import embeddings_dir
 from src.per_role import (benchmark_dir, build_all, build_role_index, configurations,
-                          evaluate_quality, load_role_indexes, merge_results, measure_requests,
+                          evaluate_quality, load_role_indexes, measure_memory, measure_requests,
+                          memory_added_by, merge_results,
                           role_passage_rows, search_role, search_user, select_configuration, sweep)
-from src.postfilter import benchmark_dir as postfilter_dir, checked_manifest
+from src.postfilter import benchmark_dir as postfilter_dir, checked_manifest, manifest
 from src.postfilter_benchmark import (build_hnsw, evaluate_quality as evaluate_postfilter,
                                       measure_requests as measure_postfilter)
 from src.reference import exact_permitted_search
@@ -372,6 +373,36 @@ class SweepTests(TemporaryData):
         self.assertEqual((reached["configuration"]["name"], reached["target_met"]), ("ef128", True))
         missed = select_configuration([summary(32, .80, 1), summary(128, .90, 2)], .95)
         self.assertEqual((missed["configuration"]["name"], missed["target_met"]), ("ef128", False))
+
+
+@unittest.skipUnless(Path("/proc/self/status").exists(), "memory is read from /proc")
+class MemoryTests(TemporaryData):
+    def test_known_allocation_is_measured(self):
+        size = 64 * 2**20
+        block, added = memory_added_by(lambda: np.ones(size, dtype=np.uint8))
+        self.assertEqual(block.nbytes, size)
+        self.assertAlmostEqual(added / size, 1, delta=.1)
+
+    def test_both_strategies_are_recorded(self):
+        signature = {"protected_hashes": {}}
+        shared_folder = postfilter_dir(self.cfg) / "shared"
+        shared_folder.mkdir(parents=True)
+        shared, _ = build_hnsw(self.vectors, self.cfg["postfilter"], self.cfg["seed"])
+        faiss.write_index(shared, str(shared_folder / "shared.faiss"))
+        size = (shared_folder / "shared.faiss").stat().st_size
+        manifest(shared_folder, signature, ["shared.faiss"], serialized_bytes=size)
+        with patch("src.per_role.postfilter_signature", return_value=signature):
+            with self.assertRaisesRegex(ValueError, "Missing completed"):
+                measure_memory(self.cfg)  # role indexes are not built yet
+            build_all(self.cfg)
+            measure_memory(self.cfg)
+            with self.assertRaisesRegex(ValueError, "already exist"):
+                measure_memory(self.cfg)
+        meta = checked_manifest(benchmark_dir(self.cfg) / "memory")
+        self.assertEqual(meta["shared_index"]["n_passages"], 60)
+        self.assertEqual(meta["shared_index"]["serialized_bytes"], size)
+        self.assertEqual(meta["role_indexes"]["n_passages"], 40 + 20 + 20)
+        self.assertGreaterEqual(meta["role_indexes"]["ram_bytes"], 0)
 
 
 if __name__ == "__main__":
