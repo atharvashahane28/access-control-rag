@@ -1,5 +1,7 @@
 """Per-role index tests on small made-up data; no checkpoint needed."""
 from copy import deepcopy
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,8 +11,11 @@ import pandas as pd
 
 from src.config import load_config
 from src.organization import build_workload
-from src.per_role import (build_role_index, configurations, evaluate_quality, merge_results,
-                          measure_requests, role_passage_rows, search_role, search_user)
+from src.embed import embeddings_dir
+from src.per_role import (benchmark_dir, build_all, build_role_index, configurations,
+                          evaluate_quality, load_role_indexes, merge_results, measure_requests,
+                          role_passage_rows, search_role, search_user)
+from src.postfilter import checked_manifest
 from src.postfilter_benchmark import (build_hnsw, evaluate_quality as evaluate_postfilter,
                                       measure_requests as measure_postfilter)
 from src.reference import exact_permitted_search
@@ -130,9 +135,9 @@ class SmallWorkload(unittest.TestCase):
         self.passage_ids = [f"p{row}" for row in range(60)]
         self.question_ids = [f"q{row}" for row in range(6)]
         self.queries = np.random.default_rng(7).normal(size=(6, 8)).astype(np.float32)
-        roles = [{"role_id": "medium_00", "department_ids": [0, 1]},
-                 {"role_id": "low_01", "department_ids": [1]},
-                 {"role_id": "low_02", "department_ids": [2]}]
+        roles = self.roles = [{"role_id": "medium_00", "department_ids": [0, 1]},
+                              {"role_id": "low_01", "department_ids": [1]},
+                              {"role_id": "low_02", "department_ids": [2]}]
         self.users = [
             {"user_id": "low", "access_level": "low", "home_department": 1,
              "role_ids": ["low_01"], "department_ids": [1]},
@@ -232,6 +237,77 @@ class TimingTests(SmallWorkload):
     def test_forbidden_results_stop_the_timing(self):
         with self.assertRaisesRegex(ValueError, "Unauthorized"):
             self.measure({user: np.zeros(60, dtype=bool) for user in self.masks})
+
+
+class SavedIndexTests(SmallWorkload):
+    """Build into a temporary data folder; the project's own data is never touched."""
+    def setUp(self):
+        super().setUp()
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.cfg["paths"]["data_dir"] = Path(temporary.name)
+        self.folder = benchmark_dir(self.cfg) / "indexes"
+        self.organization = {"roles": self.roles, "departments": pd.DataFrame(
+            {"passage_id": self.passage_ids, "department_id": self.departments})}
+        self.embeddings = {"passage_ids": self.passage_ids, "passage_vectors": self.vectors}
+        for name, value in (("load_organization", self.organization), ("load_embeddings", self.embeddings)):
+            patcher = patch(f"src.per_role.{name}", return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = patch("builtins.print")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_saved_indexes_give_the_same_results(self):
+        build_all(self.cfg)
+        loaded = load_role_indexes(self.cfg, self.organization)
+        self.assertEqual(set(loaded), set(self.indexes))
+        for user in self.users:
+            for query in self.queries:
+                before = search_user(self.indexes, user, query, self.k, self.configuration)
+                after = search_user(loaded, user, query, self.k, self.configuration)
+                np.testing.assert_array_equal(before[0], after[0])
+                np.testing.assert_array_equal(before[1], after[1])
+
+    def test_sizes_count_duplicated_passages(self):
+        build_all(self.cfg)
+        meta = checked_manifest(self.folder)
+        self.assertEqual(meta["total_n_passages"], 40 + 20 + 20)
+        self.assertEqual(meta["total_serialized_bytes"],
+                         sum(path.stat().st_size for path in self.folder.glob("*.faiss")))
+
+    def test_finished_outputs_are_protected(self):
+        build_all(self.cfg)
+        with self.assertRaisesRegex(ValueError, "already exist"):
+            build_all(self.cfg)
+        build_all(self.cfg, force=True)
+
+    def test_stale_or_changed_indexes_are_refused(self):
+        with self.assertRaisesRegex(ValueError, "Missing completed"):
+            load_role_indexes(self.cfg, self.organization)
+        build_all(self.cfg)
+        changed = deepcopy(self.cfg)
+        changed["per_role"]["ef_search_values"] = [64]
+        load_role_indexes(changed, self.organization)  # search effort does not affect the saved index
+        changed["per_role"]["hnsw_m"] = 16
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            load_role_indexes(changed, self.organization)
+        embeddings_dir(self.cfg).mkdir(parents=True)
+        new_input = embeddings_dir(self.cfg) / "passage_vectors.npy"
+        new_input.write_bytes(b"different vectors")
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            load_role_indexes(self.cfg, self.organization)
+        new_input.unlink()
+        with open(self.folder / "low_01.faiss", "ab") as handle:
+            handle.write(b"x")
+        with self.assertRaisesRegex(ValueError, "Changed or missing"):
+            load_role_indexes(self.cfg, self.organization)
+
+    def test_misaligned_departments_are_rejected(self):
+        self.embeddings["passage_ids"] = self.passage_ids[::-1]
+        with self.assertRaisesRegex(ValueError, "do not align"):
+            build_all(self.cfg)
+        self.assertFalse(self.folder.exists())
 
 
 if __name__ == "__main__":

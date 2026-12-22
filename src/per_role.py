@@ -1,10 +1,20 @@
-"""Per-role HNSW indexes: each role gets its own index of only the passages it may see."""
+"""Per-role HNSW indexes: python -m src.per_role --stage build [--force].
+
+Each role gets its own index of only the passages it may see. Large outputs go to
+data/benchmarks/per_role/<model>/; the shared checkpoint files are only read.
+"""
+import argparse
 import time
 
 import faiss
 import numpy as np
 import pandas as pd
 
+from src.config import load_config, set_seed
+from src.embed import load_embeddings
+from src.organization import load_organization
+from src.postfilter import (assert_protected, checked_manifest, manifest, protected_hashes,
+                            writable)
 from src.postfilter_benchmark import build_hnsw, exact_overlap, parameters, timing_schedule
 from src.reference import relevance_metrics
 
@@ -155,3 +165,72 @@ def measure_requests(role_indexes, question_vectors, question_ids, sample, allow
         for record in records[-len(phases[0]) * repeats:]:
             record["distance_computations"] = distances[record["workload_id"]]
     return pd.DataFrame(records).sort_values(["workload_id", "repeat"])
+
+
+def benchmark_dir(cfg):
+    return cfg["paths"]["data_dir"] / "benchmarks" / "per_role" / cfg["embedding"]["model"].split("/")[-1]
+
+
+def index_signature(cfg):
+    """Everything the saved indexes depend on; a change makes them stale."""
+    return {"schema_version": 1, "seed": cfg["seed"],
+            "build": {key: cfg["per_role"][key] for key in ("hnsw_m", "ef_construction", "n_threads")},
+            "protected_hashes": protected_hashes(cfg),
+            "faiss_version": faiss.__version__, "numpy_version": np.__version__}
+
+
+def build_all(cfg, force=False):
+    """Build and save one index per role, one at a time to limit memory use."""
+    folder = benchmark_dir(cfg) / "indexes"
+    writable(folder, force)
+    signature = index_signature(cfg)
+    org, emb = load_organization(cfg), load_embeddings(cfg)
+    if org["departments"].passage_id.tolist() != emb["passage_ids"]:
+        raise ValueError("Department rows do not align with saved passage embeddings")
+    departments = org["departments"].department_id.to_numpy()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "meta.json").unlink(missing_ok=True)
+    details = {}
+    for number, role in enumerate(org["roles"], start=1):
+        built = build_role_index(emb["passage_vectors"], departments, role, cfg["per_role"], cfg["seed"])
+        path = folder / f"{role['role_id']}.faiss"
+        faiss.write_index(built["index"], str(path))
+        details[role["role_id"]] = {"n_passages": len(built["rows"]), "build_seconds": built["build_seconds"],
+                                    "serialized_bytes": path.stat().st_size}
+        print(f"[{number}/{len(org['roles'])}] {role['role_id']}: {len(built['rows'])} passages, "
+              f"{built['build_seconds']:.1f}s", flush=True)
+    assert_protected(cfg, signature["protected_hashes"])
+    totals = {f"total_{key}": sum(role[key] for role in details.values())
+              for key in ("n_passages", "build_seconds", "serialized_bytes")}
+    manifest(folder, signature, [f"{role_id}.faiss" for role_id in details], roles=details, **totals)
+    print(f"Saved {len(details)} role indexes: {totals['total_n_passages']} stored passages, "
+          f"{totals['total_serialized_bytes'] / 2**20:.1f} MiB, {totals['total_build_seconds']:.1f}s.", flush=True)
+
+
+def load_role_indexes(cfg, organization):
+    """Load every saved role index after checking it is complete, unchanged and current."""
+    folder = benchmark_dir(cfg) / "indexes"
+    checked_manifest(folder, index_signature(cfg))
+    departments = organization["departments"].department_id.to_numpy()
+    loaded = {}
+    for role in organization["roles"]:
+        rows = role_passage_rows(departments, role)
+        index = faiss.read_index(str(folder / f"{role['role_id']}.faiss"))
+        if index.ntotal != len(rows):
+            raise ValueError(f"Role index passage count changed: {role['role_id']}")
+        loaded[role["role_id"]] = {"role_id": role["role_id"], "index": index, "rows": rows}
+    return loaded
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", choices=("build",), required=True)
+    parser.add_argument("--force", action="store_true", help="replace this stage's own outputs")
+    args = parser.parse_args()
+    cfg = load_config()
+    set_seed(cfg["seed"])
+    build_all(cfg, args.force)
+
+
+if __name__ == "__main__":
+    main()
