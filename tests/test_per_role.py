@@ -10,12 +10,12 @@ import numpy as np
 import pandas as pd
 
 from src.config import load_config
-from src.organization import build_workload
+from src.organization import build_workload, file_hash
 from src.embed import embeddings_dir
 from src.per_role import (benchmark_dir, build_all, build_role_index, configurations,
                           evaluate_quality, load_role_indexes, measure_memory, measure_requests,
-                          memory_added_by, merge_results,
-                          role_passage_rows, search_role, search_user, select_configuration, sweep)
+                          memory_added_by, merge_results, report, role_passage_rows, search_role,
+                          search_user, select_configuration, sweep)
 from src.postfilter import benchmark_dir as postfilter_dir, checked_manifest, manifest
 from src.postfilter_benchmark import (build_hnsw, evaluate_quality as evaluate_postfilter,
                                       measure_requests as measure_postfilter)
@@ -315,7 +315,7 @@ class SavedIndexTests(TemporaryData):
         self.assertFalse(self.folder.exists())
 
 
-class SweepTests(TemporaryData):
+class SweepCase(TemporaryData):
     def setUp(self):
         super().setUp()
         prepared = postfilter_dir(self.cfg) / "prepared"
@@ -331,6 +331,8 @@ class SweepTests(TemporaryData):
             setattr(self, name, patcher.start())
             self.addCleanup(patcher.stop)
 
+
+class SweepTests(SweepCase):
     def test_stages_must_run_in_order(self):
         with self.assertRaisesRegex(ValueError, "--stage build first"):
             sweep(self.cfg, "dev")
@@ -373,6 +375,51 @@ class SweepTests(TemporaryData):
         self.assertEqual((reached["configuration"]["name"], reached["target_met"]), ("ef128", True))
         missed = select_configuration([summary(32, .80, 1), summary(128, .90, 2)], .95)
         self.assertEqual((missed["configuration"]["name"], missed["target_met"]), ("ef128", False))
+
+
+class ReportTests(SweepCase):
+    """Fixture outputs only: memory numbers are placeholders and results go to a temporary folder."""
+    def finish(self, *splits):
+        self.cfg["paths"]["results_dir"] = self.cfg["paths"]["data_dir"] / "results"
+        build_all(self.cfg)
+        for split in splits:
+            sweep(self.cfg, split)
+        shared = postfilter_dir(self.cfg) / "shared"
+        shared.mkdir(parents=True)
+        (shared / "meta.json").write_text("{}")
+        size = {"n_passages": 60, "ram_bytes": 2**20, "serialized_bytes": 2**20}
+        (self.root / "memory").mkdir()
+        manifest(self.root / "memory", {"shared_meta_sha256": file_hash(shared / "meta.json"),
+                                        "indexes_meta_sha256": file_hash(self.root / "indexes" / "meta.json")},
+                 [], shared_index=size, role_indexes={**size, "ram_bytes": 3 * 2**20})
+        return self.cfg["paths"]["results_dir"]
+
+    def test_report_matches_saved_results(self):
+        results = self.finish("dev", "test")
+        report(self.cfg)
+        for split in ("dev", "test"):
+            text = (results / f"per_role_{split}.md").read_text()
+            self.assertIn("Forbidden passages returned: **0**", text)
+            self.assertIn("3.0 times the RAM", text)
+            self.assertGreater((results / f"per_role_{split}_overlap_latency.png").stat().st_size, 0)
+            table = pd.read_csv(results / f"per_role_{split}_summary.csv")
+            self.assertEqual(len(table), 3 * len(configurations(self.cfg)))
+            low = pd.read_csv(self.root / split / "ef512" / "metrics.csv").query("access_level == 'low'")
+            row = table[(table["name"] == "ef512") & (table.access_level == "low")].iloc[0]
+            self.assertAlmostEqual(row.exact_overlap, low.exact_overlap.mean())
+
+    def test_unfinished_test_split_is_skipped(self):
+        results = self.finish("dev")
+        report(self.cfg)
+        self.assertTrue((results / "per_role_dev.md").exists())
+        self.assertFalse((results / "per_role_test.md").exists())
+
+    def test_changed_results_are_refused(self):
+        self.finish("dev")
+        with open(self.root / "dev" / "ef32" / "metrics.csv", "a") as handle:
+            handle.write("x")
+        with self.assertRaisesRegex(ValueError, "Changed or missing"):
+            report(self.cfg)
 
 
 @unittest.skipUnless(Path("/proc/self/status").exists(), "memory is read from /proc")

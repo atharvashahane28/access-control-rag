@@ -1,11 +1,13 @@
-"""Per-role HNSW indexes: python -m src.per_role --stage {build,dev,test,memory} [--force].
+"""Per-role HNSW indexes: python -m src.per_role --stage {build,dev,test,memory,report} [--force].
 
 Each role gets its own index of only the passages it may see. Run build first, then
 dev, then test: test refuses to start until dev has frozen a setting. memory only
-needs build. Large outputs go to data/benchmarks/per_role/<model>/; the shared
-checkpoint files are only read.
+needs build. report needs dev and memory, and can be repeated safely. Large outputs
+go to data/benchmarks/per_role/<model>/, small reports to results/per_role_*; the
+shared checkpoint files are only read.
 """
 import argparse
+import os
 from pathlib import Path
 import time
 
@@ -15,12 +17,13 @@ import pandas as pd
 
 from src.config import load_config, set_seed
 from src.embed import load_embeddings
-from src.organization import file_hash, load_organization, write_json
+from src.organization import LEVELS, file_hash, load_organization, write_json
 from src.postfilter import (assert_protected, benchmark_dir as postfilter_dir, checked_manifest,
                             input_signature as postfilter_signature, load_context, manifest,
                             protected_hashes, read_json, single_thread, writable)
 from src.postfilter_benchmark import (build_hnsw, exact_overlap, parameters, summarize,
                                       timing_schedule)
+from src.postfilter_report import aggregate
 from src.reference import relevance_metrics
 
 
@@ -364,9 +367,134 @@ def measure_memory(cfg, force=False):
               f"{result['serialized_bytes'] / 2**20:.1f} MiB on disk", flush=True)
 
 
+def plot_overlap_latency(cfg, table, selected_name, split):
+    """One panel per access level; each point is one efSearch value."""
+    os.environ.setdefault("MPLCONFIGDIR", str(cfg["paths"]["data_dir"] / "matplotlib-cache"))
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FixedLocator
+
+    target = cfg["postfilter"]["overlap_target"]
+    fig, axes = plt.subplots(1, len(LEVELS), figsize=(14, 4.8), sharex=True, sharey=True)
+    for ax, level in zip(axes, LEVELS):
+        curve = table[table.access_level == level].sort_values("ef_search")
+        ax.plot(curve.p50_ms, curve.exact_overlap, marker="o", markersize=8, linewidth=2, color="#257de0")
+        chosen = curve[curve["name"] == selected_name]
+        ax.scatter(chosen.p50_ms, chosen.exact_overlap, s=190, facecolors="none", edgecolors="black",
+                   linewidth=1.5, zorder=4, label="Chosen on development questions")
+        for point in curve.itertuples():
+            ax.annotate(f"efSearch {point.ef_search}", (point.p50_ms, point.exact_overlap),
+                        xytext=(0, -22), textcoords="offset points", ha="center", fontsize=8)
+        ax.axhline(target, color="grey", linestyle=":", linewidth=1, label=f"{target:g} overlap target")
+        ax.set_xscale("log")
+        ax.margins(x=.18)
+        ax.xaxis.set_major_locator(FixedLocator([2. ** power for power in range(-5, 8)]))
+        ax.xaxis.set_major_formatter("{x:g}")
+        ax.xaxis.set_minor_formatter("")
+        ax.set_ylim(-.025, 1.06)  # same scale as the post-filtering plots
+        ax.grid(True, alpha=.22)
+        ax.set_title(f"{level.capitalize()} access")
+        ax.set_xlabel("Request p50 latency (ms, log scale)")
+    axes[0].set_ylabel("Exact permitted top-5 overlap")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
+    fig.suptitle(f"Per-role indexes ({split}): overlap with exact search versus latency", fontsize=12)
+    fig.subplots_adjust(left=.065, right=.985, bottom=.23, top=.85, wspace=.1)
+    fig.savefig(cfg["paths"]["results_dir"] / f"per_role_{split}_overlap_latency.png", dpi=180)
+    plt.close(fig)
+
+
+def write_report(cfg, split, selection, memory, indexes):
+    """Write the tables, plot and Markdown report of one finished split."""
+    folder, output = benchmark_dir(cfg) / split, cfg["paths"]["results_dir"]
+    output.mkdir(parents=True, exist_ok=True)
+    summaries = read_json(folder / "summaries.json")
+    by_level, by_category = [], []
+    for summary in summaries:
+        metrics = pd.read_csv(folder / summary["name"] / "metrics.csv", dtype={"question_id": str})
+        timings = pd.read_csv(folder / summary["name"] / "timings.csv")
+        setting = {key: summary[key] for key in ("name", "ef_search")}
+        by_level.extend(aggregate(metrics, timings, setting, ["access_level"]))
+        by_category.extend(aggregate(metrics, timings, setting, ["access_level", "question_type"]))
+    levels, categories = pd.DataFrame(by_level), pd.DataFrame(by_category)
+    levels.to_csv(output / f"per_role_{split}_summary.csv", index=False)
+    categories.to_csv(output / f"per_role_{split}_categories.csv", index=False)
+    name = selection["configuration"]["name"]
+    chosen = next(summary for summary in summaries if summary["name"] == name)
+    mib = 2 ** 20
+    lines = [f"# Per-role indexes: {split}", "",
+             "One HNSW index per role, holding only that role's passages. A request searches every role "
+             "the user holds, merges the results, removes duplicates and keeps the best "
+             f"{cfg['retrieval']['k']}.", "",
+             f"Setting chosen on the development questions: **{name}**, the fastest with at least "
+             f"{selection['target']:.2f} exact overlap at every access level (target met: "
+             f"**{selection['target_met']}**). Test results were not used to choose it.", "",
+             f"Pairs per setting: {chosen['n_pairs']:,}. Timed pairs per setting: {chosen['n_timed_pairs']}. "
+             f"Forbidden passages returned: **{sum(s['unauthorized_results'] for s in summaries)}**.", "",
+             "## Chosen setting by access level", "",
+             "| Level | Pairs | Exact overlap | Relevance recall@5 | Hit@5 | nDCG@5 | Mean returned | Short | Empty | p50 ms | p95 ms |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for level in LEVELS:
+        s = chosen["levels"][level]
+        lines.append(f"| {level} | {s['n_pairs']:,} | {s['exact_overlap']:.4f} | {s['relevance_recall']:.4f} | "
+                     f"{s['relevant_hit']:.1%} | {s['ndcg']:.4f} | {s['mean_returned']:.3f} | "
+                     f"{s['short_rate']:.1%} | {s['empty_rate']:.1%} | {s['p50_ms']:.3f} | {s['p95_ms']:.3f} |")
+    lines += ["", "## All settings", "",
+              "| Setting | Low overlap | Medium overlap | High overlap | p50 ms | p95 ms | Mean distance computations |",
+              "|---|---:|---:|---:|---:|---:|---:|"]
+    for s in summaries:
+        overlaps = " | ".join(f"{s['levels'][level]['exact_overlap']:.4f}" for level in LEVELS)
+        lines.append(f"| {s['name']} | {overlaps} | {s['p50_ms']:.3f} | {s['p95_ms']:.3f} | "
+                     f"{s['distance_computations_mean']:.1f} |")
+    lines += ["", "## Chosen setting by question type", "",
+              "| Level | Question type | Pairs | Exact overlap | Relevance recall@5 | Short | Empty | p50 ms |",
+              "|---|---|---:|---:|---:|---:|---:|---:|"]
+    for s in categories[categories["name"] == name].itertuples():
+        lines.append(f"| {s.access_level} | {s.question_type} | {s.n_pairs:,} | {s.exact_overlap:.4f} | "
+                     f"{s.relevance_recall:.4f} | {s.short_rate:.1%} | {s.empty_rate:.1%} | {s.p50_ms:.3f} |")
+    lines += ["", "## Memory", "",
+              "| Indexes | Stored passages | RAM (MiB) | File size (MiB) |", "|---|---:|---:|---:|"]
+    for label, key in (("One shared index", "shared_index"), (f"{len(indexes['roles'])} role indexes", "role_indexes")):
+        m = memory[key]
+        lines.append(f"| {label} | {m['n_passages']:,} | {m['ram_bytes'] / mib:.1f} | {m['serialized_bytes'] / mib:.1f} |")
+    lines += ["", f"Role indexes use {memory['role_indexes']['ram_bytes'] / memory['shared_index']['ram_bytes']:.1f} "
+              "times the RAM of the shared index, because passages are stored once for every role that may see them. "
+              f"Building them took {indexes['total_build_seconds']:.1f} s in total.", "",
+              "## How to read this", "",
+              "- **Exact overlap** is the share of the exact permitted top 5 that was found. **Relevance recall** is the "
+              "share of permitted FiQA relevance labels that was found. They measure different things.",
+              "- Timing uses the post-filtering protocol: the same pairs and order, one CPU thread, "
+              f"{cfg['postfilter']['timing_warmups']} warm-up and {cfg['postfilter']['timing_repetitions']} repeats. "
+              "Timings from different machines must not be compared directly.",
+              "- Pairs share users and questions, so they are not independent.", "",
+              f"![Overlap versus latency](per_role_{split}_overlap_latency.png)", "",
+              f"Full tables: `per_role_{split}_summary.csv` and `per_role_{split}_categories.csv`.", ""]
+    plot_overlap_latency(cfg, levels, name, split)
+    (output / f"per_role_{split}.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def report(cfg):
+    """Rewrite the reports from saved outputs, for dev and (once finished) test."""
+    root, base = benchmark_dir(cfg), postfilter_signature(cfg)
+    indexes = checked_manifest(root / "indexes", index_signature(cfg))
+    memory = checked_manifest(root / "memory", {
+        "shared_meta_sha256": file_hash(postfilter_dir(cfg) / "shared" / "meta.json"),
+        "indexes_meta_sha256": file_hash(root / "indexes" / "meta.json")})
+    require_selection(cfg, base)
+    selection = read_json(root / "selection.json")
+    for split in ("dev", "test"):
+        if split == "test" and not (root / "test" / "meta.json").exists():
+            print("test: not finished yet, no report written", flush=True)
+            continue
+        checked_manifest(root / split, stage_inputs(cfg, split, base))
+        write_report(cfg, split, selection, memory, indexes)
+        print(f"Wrote results/per_role_{split}.md", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("build", "dev", "test", "memory"), required=True)
+    parser.add_argument("--stage", choices=("build", "dev", "test", "memory", "report"), required=True)
     parser.add_argument("--force", action="store_true", help="replace this stage's own outputs")
     args = parser.parse_args()
     cfg = load_config()
@@ -375,6 +503,8 @@ def main():
         build_all(cfg, args.force)
     elif args.stage == "memory":
         measure_memory(cfg, args.force)
+    elif args.stage == "report":
+        report(cfg)
     else:
         sweep(cfg, args.stage, args.force)
 
