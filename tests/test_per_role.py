@@ -1,15 +1,18 @@
 """Per-role index tests on small made-up data; no checkpoint needed."""
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
 
+import faiss
 import numpy as np
 import pandas as pd
 
 from src.config import load_config
 from src.organization import build_workload
 from src.per_role import (build_role_index, configurations, evaluate_quality, merge_results,
-                          role_passage_rows, search_role, search_user)
-from src.postfilter_benchmark import build_hnsw, evaluate_quality as evaluate_postfilter
+                          measure_requests, role_passage_rows, search_role, search_user)
+from src.postfilter_benchmark import (build_hnsw, evaluate_quality as evaluate_postfilter,
+                                      measure_requests as measure_postfilter)
 from src.reference import exact_permitted_search
 
 
@@ -118,7 +121,8 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(np.isneginf(scores[2:]).all())
 
 
-class QualityTests(unittest.TestCase):
+class SmallWorkload(unittest.TestCase):
+    """Shared made-up users, questions and role indexes."""
     def setUp(self):
         self.cfg = load_config()
         self.k, self.settings = self.cfg["retrieval"]["k"], self.cfg["per_role"]
@@ -149,6 +153,8 @@ class QualityTests(unittest.TestCase):
             self.vectors, self.departments, role, self.settings, self.cfg["seed"]) for role in roles}
         self.configuration = configurations(self.cfg)[-1]
 
+
+class QualityTests(SmallWorkload):
     def evaluate(self, masks=None):
         results = {role_id: search_role(built, self.queries, self.k, self.configuration)
                    for role_id, built in self.indexes.items()}
@@ -185,6 +191,47 @@ class QualityTests(unittest.TestCase):
             cfg["per_role"]["ef_search_values"] = invalid
             with self.assertRaises(ValueError):
                 configurations(cfg)
+
+
+class TimingTests(SmallWorkload):
+    def measure(self, masks=None):
+        return measure_requests(self.indexes, self.queries, self.question_ids, self.workload,
+                                masks or self.masks, self.users, self.cfg["postfilter"],
+                                self.cfg["seed"], self.k, self.configuration)
+
+    def test_same_table_layout_and_repeats_as_postfiltering(self):
+        shared, _ = build_hnsw(self.vectors, self.cfg["postfilter"], self.cfg["seed"])
+        expected, _ = measure_postfilter(
+            shared, self.vectors, self.queries, self.question_ids, self.workload, self.masks,
+            self.cfg["postfilter"], self.cfg["seed"], self.k, {"candidate_count": 25, "ef_search": 128})
+        timings = self.measure()
+        self.assertEqual(timings.columns.tolist(), expected.columns.tolist())
+        keys = ["workload_id", "repeat"]
+        self.assertEqual(timings[keys].values.tolist(), expected[keys].values.tolist())
+        self.assertTrue((timings.latency_ms > 0).all())
+
+    def test_every_request_searches_again(self):
+        with patch("src.per_role.search_user", wraps=search_user) as searched:
+            self.measure()
+        settings = self.cfg["postfilter"]
+        phases = settings["timing_warmups"] + settings["timing_repetitions"]
+        self.assertEqual(searched.call_count, len(self.workload) * (phases + 1))  # + distance count
+
+    def test_distances_are_summed_over_roles(self):
+        users = {user["user_id"]: user for user in self.users}
+        for record in self.measure().itertuples():
+            query = self.queries[[int(self.workload.question_id[record.workload_id][1:])]]
+            expected = 0
+            for role_id in users[record.user_id]["role_ids"]:
+                faiss.cvar.hnsw_stats.reset()
+                search_role(self.indexes[role_id], query, self.k, self.configuration)
+                expected += faiss.cvar.hnsw_stats.ndis
+            self.assertGreater(expected, 0)
+            self.assertEqual(record.distance_computations, expected)
+
+    def test_forbidden_results_stop_the_timing(self):
+        with self.assertRaisesRegex(ValueError, "Unauthorized"):
+            self.measure({user: np.zeros(60, dtype=bool) for user in self.masks})
 
 
 if __name__ == "__main__":

@@ -1,8 +1,11 @@
 """Per-role HNSW indexes: each role gets its own index of only the passages it may see."""
+import time
+
+import faiss
 import numpy as np
 import pandas as pd
 
-from src.postfilter_benchmark import build_hnsw, exact_overlap, parameters
+from src.postfilter_benchmark import build_hnsw, exact_overlap, parameters, timing_schedule
 from src.reference import relevance_metrics
 
 
@@ -110,3 +113,45 @@ def evaluate_quality(role_results, question_ids, workload, reference_rows,
                         "n_returned": len(valid_rows), "short_result": int(len(valid_rows) < k),
                         "empty_result": int(len(valid_rows) == 0), "unauthorized_results": 0})
     return all_rows, all_scores, pd.DataFrame(records)
+
+
+def measure_requests(role_indexes, question_vectors, question_ids, sample, allowed_masks,
+                     users, settings, seed, k, configuration):
+    """Time single requests in the same order and with the same repeats as post-filtering.
+
+    Every request searches all of the user's role indexes again and merges them.
+    Distance computations are summed over those roles in a separate untimed pass.
+    The caller limits the CPU threads.
+    """
+    query_rows = {qid: row for row, qid in enumerate(question_ids)}
+    user_map = {user["user_id"]: user for user in users}
+    pairs = {int(pair["workload_id"]): pair for pair in sample.to_dict("records")}
+    warmups, repeats = settings["timing_warmups"], settings["timing_repetitions"]
+    records = []
+    for user_id, phases in timing_schedule(sample, seed, warmups + repeats):
+        user, allowed = user_map[user_id], allowed_masks[user_id]
+
+        def request(wid):
+            query = question_vectors[query_rows[pairs[wid]["question_id"]]]
+            return search_user(role_indexes, user, query, k, configuration)
+
+        for phase, ordered_ids in enumerate(phases):
+            for wid in map(int, ordered_ids):
+                start = time.perf_counter_ns()
+                rows, _ = request(wid)
+                milliseconds = (time.perf_counter_ns() - start) / 1e6
+                if not allowed[rows[rows >= 0]].all():
+                    raise ValueError("Unauthorized timing result")
+                if phase >= warmups:
+                    records.append({"workload_id": wid, "user_id": user_id,
+                                    "access_level": pairs[wid]["access_level"],
+                                    "question_type": pairs[wid]["question_type"],
+                                    "repeat": phase - warmups, "latency_ms": milliseconds})
+        distances = {}
+        for wid in map(int, phases[0]):
+            faiss.cvar.hnsw_stats.reset()
+            request(wid)
+            distances[wid] = int(faiss.cvar.hnsw_stats.ndis)
+        for record in records[-len(phases[0]) * repeats:]:
+            record["distance_computations"] = distances[record["workload_id"]]
+    return pd.DataFrame(records).sort_values(["workload_id", "repeat"])
