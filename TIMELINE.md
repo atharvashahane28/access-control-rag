@@ -269,7 +269,8 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 - Reuse the proposal for introduction, background and methodology, updating anything that changed (see the Decision log).
 - Add the setup with exact settings, retrieval results, answer results, the three analyses, limitations and future work.
-- Prepare slides if required.
+- Write it as a 10-page paper in ACM Conference Proceedings format (mandatory). Connect the findings to the course concepts and the cited related work.
+- Prepare slides only if the course confirms they are required (the course page does not mention them).
 
 **Ideal result:** A complete draft both teammates have edited, with every number traceable to a saved results file.
 
@@ -299,7 +300,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 | **3. Measure** | Step 7 sweeps for per-role and in-search on dev and test; measure memory | Trial run: generate and judge about 20 pairs; estimate the full run time | Retrieval results for all strategies; run-time estimate |
 | **4. Checkpoint (together, hard stop)** | **Step 8:** pick 2 operating points per strategy; write `results/operating_points.json` | Start **generation** (can run unattended) | Operating points logged; generation running |
 | **5. Answers** | Start the **report**: introduction, background, method, retrieval results | Generation finishes; run **judging**. Both teammates hand-label the same 50 judgments independently; measure agreement and fix the rubric if below ~80% | Every answer judged |
-| **6. Analyse and write (together)** | **Step 12 analyses**, then the **full report draft and slides**; both teammates edit | | Draft complete |
+| **6. Analyse and write (together)** | **Step 12 analyses**, then the **full report draft** (and slides, if required); both teammates edit | | Draft complete |
 | **7. Finish (together)** | **Step 15:** re-run the analysis scripts from a clean checkout, check every number, submit by Dec 31 | | Submitted |
 
 **Gates and rules:**
@@ -350,12 +351,14 @@ Record every choice here so it is not re-decided.
 | Dec 16, 2026 | **Hand-off files between tracks:** `results/answer_sample.csv` (the 300-pair sample) and `results/operating_points.json` (the Step 8 operating points), in the formats defined in `AGENTS.md`. Each track owns its own files and its own `configs/config.yaml` blocks. | Fixes the contract between the tracks before either side writes code, so the two agents do not clash. |
 | Dec 21, 2026 | **Track owners:** Atharva owns Track R (Retrieval); Patricio owns Track G (Generation). From Dec 22 both work on the remaining steps together. | Agreed by both teammates. |
 | Dec 21, 2026 | **No dated schedule.** The day-by-day schedule and the Dec 27 internal target (Dec 16 rows above) are replaced by an ordered plan of phases (Section 5). The only fixed date is the Dec 31 deadline. Two operating points per strategy and the cut order still stand; Step 13 is attempted only if time remains. | Both teammates work when they can, so fixed days would not be followed. |
+| Dec 21, 2026 | **Report format:** 10-page research paper in the standard ACM Conference Proceedings format. | Required by the course page, which says the format and page limit are mandatory. |
 
 ## 7. Open questions
 
 | Question | Needed by |
 |---|---|
-| What format and length does the course require for the report and presentation? | Phase 1 |
+| Where and exactly when is the report submitted, do references count toward the 10 pages, and are slides or a presentation required? (Not on the course page; check Quercus or ask the instructor.) | Phase 5 |
+| Post-filtering was timed on a different machine from the one Track R will use. Do we re-time it on the Track R machine, in a new folder, so latencies are comparable? | Phase 3 |
 | What hardware will the generator and judge run on (CSLab GPU nodes or an RTX 2070, 8 GB)? | Phase 1 |
 | Which generator and which judge model? | Phase 1 (generator), phase 2 (judge) |
 | How does FAISS treat forbidden nodes in an HNSW search with an ID selector? | Phase 2 |
