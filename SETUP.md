@@ -72,7 +72,7 @@ From the repository root on Windows:
 
 On macOS/Linux, replace `.\.venv\Scripts\python.exe` with `.venv/bin/python`.
 
-Expected: **22 tests pass**; the audit checks 207,558 development and 268,551 test configuration-pair outputs, reports zero unauthorized results, and confirms the original test artifacts are unchanged. Tests use small fixtures and also work without `data/`; the full audit requires the restored checkpoint.
+Expected: **all tests pass**; the audit checks 207,558 development and 268,551 test configuration-pair outputs, reports zero unauthorized results, and confirms the original test artifacts are unchanged. Tests use small fixtures and also work without `data/`; the full audit requires the restored checkpoint.
 
 The CPU setup intentionally validates through tests and audits. `src.hello` and new embedding generation additionally import Sentence Transformers/PyTorch; install the full embedding environment only when needed. See [the GPU environment report](results/gpu_embedding_run.md).
 

@@ -56,8 +56,8 @@ Status values: Not started / In progress / Done / Skipped.
 | 3 | Build the synthetic organization | Done | Nov 16, 2026. `src/organization.py`, `results/organization_summary.md`. |
 | 4 | Assign questions to users | Done | Nov 16, 2026. Test workload in `src/organization.py`; development workload added Nov 29 in `src/postfilter.py`. |
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
-| 6 | Implement the three strategies | In progress | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes and in-search filtering not started. |
-| 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`). Per-role and in-search still to run. |
+| 6 | Implement the three strategies | In progress | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role code and tests written Dec 21, 2026 (`src/per_role.py`, `tests/test_per_role.py`); real indexes not built yet. In-search filtering not started. |
+| 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`). Per-role is ready to run once the checkpoint is restored; in-search still to do. |
 | 8 | Checkpoint: review retrieval results | Not started | Hard stop before generation (phase 4). |
 | 9 | Build the RAG pipeline | Not started | Can start now; does not depend on Steps 6 to 8. |
 | 10 | Generate answers | Not started | |
@@ -73,9 +73,10 @@ Remove a note once it no longer applies.
 
 **Left open:**
 
-- **Restore the shared checkpoint before running anything.** Follow `SETUP.md`: download `access-control-rag-checkpoint-2026-12-15.zip` from the team Drive (link shared privately), check its SHA-256, copy only its `data/` folder into the clone, install `requirements-cpu.txt` in a Python 3.13 `.venv`, then run the tests (22 should pass) and `python -m src.postfilter_audit`. Saved files check the FAISS and NumPy versions, so use the pinned environment.
+- **Restore the shared checkpoint before running anything.** Follow `SETUP.md`: download `access-control-rag-checkpoint-2026-12-15.zip` from the team Drive (link shared privately), check its SHA-256, copy only its `data/` folder into the clone, install `requirements-cpu.txt` in a Python 3.13 `.venv`, then run the tests (all should pass) and `python -m src.postfilter_audit`. Saved files check the FAISS and NumPy versions, so use the pinned environment.
 - **Do not rerun** `src.embed`, `src.organization`, `src.reference` or `src.postfilter --stage all --force`. They regenerate or replace the shared outputs.
 - **Memory is only measured as serialized index size** (183.7 MiB for the shared index). Measure RAM in Step 7 for all three strategies.
+- **Per-role indexes are coded but not run.** After restoring the checkpoint, run `python -m src.per_role --stage <stage>` with `build`, `dev`, `test`, `memory` and `report`, in that order. Tested only on small made-up data so far. `memory` needs Linux or WSL; it measures RAM for the shared index and the role indexes.
 - **One odd timing:** on test, `c100_ef128` has p50 0.57 ms against 1.15 ms on dev. Probably timing noise; re-check if it is used as an operating point.
 - **Python version:** the pinned environment uses Python 3.13.6. Older notes for the WSL `env` and the CSLab clone are out of date for retrieval work.
 - **Requirements files:** there are three (`requirements.txt`, `requirements-wsl.txt`, `requirements-cpu.txt`). Tidy in Step 15.
@@ -352,6 +353,7 @@ Record every choice here so it is not re-decided.
 | Dec 21, 2026 | **Track owners:** Atharva owns Track R (Retrieval); Patricio owns Track G (Generation). From Dec 22 both work on the remaining steps together. | Agreed by both teammates. |
 | Dec 21, 2026 | **No dated schedule.** The day-by-day schedule and the Dec 27 internal target (Dec 16 rows above) are replaced by an ordered plan of phases (Section 5). The only fixed date is the Dec 31 deadline. Two operating points per strategy and the cut order still stand; Step 13 is attempted only if time remains. | Both teammates work when they can, so fixed days would not be followed. |
 | Dec 21, 2026 | **Report format:** 10-page research paper in the standard ACM Conference Proceedings format. | Required by the course page, which says the format and page limit are mandatory. |
+| Dec 21, 2026 | **Per-role indexes:** same build settings as the shared index (M = 32, efConstruction = 200, seeded, one thread); efSearch ∈ {32, 128, 512}; top 5 taken from each of the user's role indexes, then merged and de-duplicated. The dev selection rule is the post-filtering one. | Same settings and rule keep the strategies comparable. |
 
 ## 7. Open questions
 
