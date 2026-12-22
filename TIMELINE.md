@@ -4,7 +4,7 @@
 **Team:** Atharva Shahane, Patricio Pizaña
 **Source of truth for the plan:** the course project proposal
 **Due:** December 31, 2026. **Internal target:** December 27, 2026 (Dec 28 to 31 is buffer).
-**Last updated:** December 16, 2026 (Steps 0 to 5 done; post-filtering done; dated schedule added)
+**Last updated:** December 21, 2026 (track owners added)
 
 ---
 
@@ -287,9 +287,9 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 **Due December 31. Internal target December 27.** From Dec 17 to Dec 21 the work runs in two parallel tracks; from Dec 22 both teammates work on the rest together.
 
-**Track R (Retrieval):** finish per-role indexes and in-search filtering, run the Step 7 experiments for them, and prepare the Step 8 comparison. Owner:
+**Track R (Retrieval):** finish per-role indexes and in-search filtering, run the Step 7 experiments for them, and prepare the Step 8 comparison. **Owner: Atharva.**
 
-**Track G (Generation):** build the RAG pipeline, choose the generator and the judge, write the rubric and draw the 300-pair sample, then run generation and judging. Owner:
+**Track G (Generation):** build the RAG pipeline, choose the generator and the judge, write the rubric and draw the 300-pair sample, then run generation and judging. **Owner: Patricio.**
 
 | Day | Track R (Retrieval) | Track G (Generation) | Done when |
 |---|---|---|---|
@@ -350,6 +350,7 @@ Record every choice here so it is not re-decided.
 | Dec 16, 2026 | **All changes go through pull requests** from feature branches into `main`, with branch protection on `main` and the PR template in `.github/`. | Both teammates see each change before it lands. |
 | Dec 16, 2026 | **Agents coordinate through the repo.** `AGENTS.md` is the shared rule file for every coding agent; `TIMELINE.md` is the shared state, updated in every PR (own Status rows, new Decision log rows at the bottom). | The agents cannot talk to each other directly, so the repo is the one place both read and write. |
 | Dec 16, 2026 | **Hand-off files between tracks:** `results/answer_sample.csv` (the 300-pair sample) and `results/operating_points.json` (the Step 8 operating points), in the formats defined in `AGENTS.md`. Each track owns its own files and its own `configs/config.yaml` blocks. | Fixes the contract between the tracks before either side writes code, so the two agents do not clash. |
+| Dec 21, 2026 | **Track owners:** Atharva owns Track R (Retrieval); Patricio owns Track G (Generation). From Dec 22 both work on the remaining steps together. | Agreed by both teammates. |
 
 ## 7. Open questions
 

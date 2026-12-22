@@ -40,10 +40,10 @@ This file is for any AI coding agent working in this repository (Codex, Claude C
 
 Until the Dec 21 checkpoint, work runs in two tracks (see `TIMELINE.md` Section 5).
 
-| Track | Owns | Shared files it may touch |
-|---|---|---|
-| **R: Retrieval** (per-role indexes, in-search filtering, Step 7 and 8) | `src/per_role.py`, `src/in_search.py`, `tests/test_per_role.py`, `tests/test_in_search.py`, `results/per_role_*`, `results/in_search_*`, `results/operating_points.json` | its own blocks in `configs/config.yaml`; its rows in `TIMELINE.md` |
-| **G: Generation** (RAG pipeline, generator, judge, sampling, Steps 9 to 11) | `src/rag/`, `prompts/`, `tests/test_rag*.py`, `results/answer_sample.csv`, `results/answers_*`, `results/judge_*` | its own blocks in `configs/config.yaml`; its rows in `TIMELINE.md` |
+| Track | Owner | Owns | Shared files it may touch |
+|---|---|---|---|
+| **R: Retrieval** (per-role indexes, in-search filtering, Step 7 and 8) | Atharva | `src/per_role.py`, `src/in_search.py`, `tests/test_per_role.py`, `tests/test_in_search.py`, `results/per_role_*`, `results/in_search_*`, `results/operating_points.json` | its own blocks in `configs/config.yaml`; its rows in `TIMELINE.md` |
+| **G: Generation** (RAG pipeline, generator, judge, sampling, Steps 9 to 11) | Patricio | `src/rag/`, `prompts/`, `tests/test_rag*.py`, `results/answer_sample.csv`, `results/answers_*`, `results/judge_*` | its own blocks in `configs/config.yaml`; its rows in `TIMELINE.md` |
 
 Helper code needed by both tracks goes in a separate small PR that both teammates see.
 
