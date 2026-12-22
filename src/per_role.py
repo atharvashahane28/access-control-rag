@@ -1,6 +1,7 @@
-"""Per-role HNSW indexes: python -m src.per_role --stage build [--force].
+"""Per-role HNSW indexes: python -m src.per_role --stage {build,dev,test} [--force].
 
-Each role gets its own index of only the passages it may see. Large outputs go to
+Each role gets its own index of only the passages it may see. Run the stages in
+order: test refuses to start until dev has frozen a setting. Large outputs go to
 data/benchmarks/per_role/<model>/; the shared checkpoint files are only read.
 """
 import argparse
@@ -12,10 +13,12 @@ import pandas as pd
 
 from src.config import load_config, set_seed
 from src.embed import load_embeddings
-from src.organization import load_organization
-from src.postfilter import (assert_protected, checked_manifest, manifest, protected_hashes,
-                            writable)
-from src.postfilter_benchmark import build_hnsw, exact_overlap, parameters, timing_schedule
+from src.organization import file_hash, load_organization, write_json
+from src.postfilter import (assert_protected, benchmark_dir as postfilter_dir, checked_manifest,
+                            input_signature as postfilter_signature, load_context, manifest,
+                            protected_hashes, read_json, single_thread, writable)
+from src.postfilter_benchmark import (build_hnsw, exact_overlap, parameters, summarize,
+                                      timing_schedule)
 from src.reference import relevance_metrics
 
 
@@ -222,14 +225,109 @@ def load_role_indexes(cfg, organization):
     return loaded
 
 
+def select_configuration(summaries, target):
+    """Same rule as post-filtering: the fastest setting that reaches the overlap target
+    at every access level, or the most accurate setting if none does."""
+    eligible = [s for s in summaries if s["minimum_level_overlap"] >= target]
+    if eligible:
+        winner = min(eligible, key=lambda s: (s["p50_ms"], s["ef_search"]))
+    else:
+        winner = min(summaries, key=lambda s: (-s["minimum_level_overlap"], s["p50_ms"], s["ef_search"]))
+    return {"configuration": {key: winner[key] for key in ("name", "ef_search")},
+            "target": target, "target_met": bool(eligible),
+            "development_minimum_level_overlap": winner["minimum_level_overlap"],
+            "development_p50_ms": winner["p50_ms"]}
+
+
+def stage_inputs(cfg, split, base):
+    root = benchmark_dir(cfg)
+    inputs = {"base": base, "per_role": cfg["per_role"], "split": split,
+              "indexes_meta_sha256": file_hash(root / "indexes" / "meta.json"),
+              "prepared_meta_sha256": file_hash(postfilter_dir(cfg) / "prepared" / "meta.json")}
+    if split == "test":
+        inputs["selection_sha256"] = file_hash(root / "selection.json")
+    return inputs
+
+
+def require_selection(cfg, base):
+    """Refuse to touch test unless the frozen setting still matches the development results."""
+    root = benchmark_dir(cfg)
+    if not (root / "selection.json").exists():
+        raise ValueError("Test needs a frozen development selection; run --stage dev first")
+    checked_manifest(root / "dev", stage_inputs(cfg, "dev", base))
+    selection = read_json(root / "selection.json")
+    choice = select_configuration(read_json(root / "dev" / "summaries.json"),
+                                  cfg["postfilter"]["overlap_target"])
+    if (selection["development_meta_sha256"] != file_hash(root / "dev" / "meta.json")
+            or any(selection[key] != value for key, value in choice.items())):
+        raise ValueError("Frozen selection does not match the development results")
+
+
+def sweep(cfg, split, force=False):
+    """Measure accuracy and speed for every setting on one split."""
+    root = benchmark_dir(cfg)
+    folder = root / split
+    writable(folder, force)
+    if not (root / "indexes" / "meta.json").exists():
+        raise ValueError("No saved role indexes; run --stage build first")
+    base = postfilter_signature(cfg)
+    if split == "test":
+        require_selection(cfg, base)
+    inputs = stage_inputs(cfg, split, base)
+    context = load_context(cfg, split, base)
+    users, k = context["org"]["users"], cfg["retrieval"]["k"]
+    role_indexes = load_role_indexes(cfg, context["org"])
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "meta.json").unlink(missing_ok=True)
+    if split == "dev":
+        (root / "selection.json").unlink(missing_ok=True)
+    summaries, names = [], ["summaries.json"]
+    with single_thread(cfg):
+        for configuration in configurations(cfg):
+            print(f"{split}: {configuration['name']} accuracy and timing...", flush=True)
+            role_results = {role_id: search_role(built, context["vectors"], k, configuration)
+                            for role_id, built in role_indexes.items()}
+            rows, scores, metrics = evaluate_quality(
+                role_results, context["ids"], context["workload"], context["reference_rows"],
+                context["emb"]["passage_ids"], context["masks"], users, context["relevant"], k)
+            timings = measure_requests(
+                role_indexes, context["vectors"], context["ids"], context["sample"], context["masks"],
+                users, cfg["postfilter"], cfg["seed"], k, configuration)
+            summary = summarize(metrics, timings, configuration)
+            target = folder / configuration["name"]
+            target.mkdir(exist_ok=True)
+            np.savez_compressed(target / "topk.npz", passage_rows=rows, scores=scores,
+                                workload_ids=context["workload"].workload_id.to_numpy())
+            metrics.to_csv(target / "metrics.csv", index=False)
+            timings.to_csv(target / "timings.csv", index=False)
+            names += [f"{configuration['name']}/{name}" for name in ("topk.npz", "metrics.csv", "timings.csv")]
+            summaries.append(summary)
+            print(f"  minimum level overlap={summary['minimum_level_overlap']:.4f}; "
+                  f"p50={summary['p50_ms']:.3f}ms; unauthorized=0", flush=True)
+    assert_protected(cfg, base["protected_hashes"])
+    if stage_inputs(cfg, split, base) != inputs:
+        raise ValueError("Benchmark inputs changed during the run")
+    write_json(folder / "summaries.json", summaries)
+    manifest(folder, inputs, names, n_pairs=len(context["workload"]), n_timed_pairs=len(context["sample"]),
+             unauthorized_results=0)
+    if split == "dev":
+        choice = select_configuration(summaries, cfg["postfilter"]["overlap_target"])
+        write_json(root / "selection.json",
+                   {**choice, "development_meta_sha256": file_hash(folder / "meta.json")})
+        print(f"Frozen setting: {choice['configuration']['name']}; target met={choice['target_met']}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("build",), required=True)
+    parser.add_argument("--stage", choices=("build", "dev", "test"), required=True)
     parser.add_argument("--force", action="store_true", help="replace this stage's own outputs")
     args = parser.parse_args()
     cfg = load_config()
     set_seed(cfg["seed"])
-    build_all(cfg, args.force)
+    if args.stage == "build":
+        build_all(cfg, args.force)
+    else:
+        sweep(cfg, args.stage, args.force)
 
 
 if __name__ == "__main__":

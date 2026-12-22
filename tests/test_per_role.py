@@ -14,8 +14,8 @@ from src.organization import build_workload
 from src.embed import embeddings_dir
 from src.per_role import (benchmark_dir, build_all, build_role_index, configurations,
                           evaluate_quality, load_role_indexes, merge_results, measure_requests,
-                          role_passage_rows, search_role, search_user)
-from src.postfilter import checked_manifest
+                          role_passage_rows, search_role, search_user, select_configuration, sweep)
+from src.postfilter import benchmark_dir as postfilter_dir, checked_manifest
 from src.postfilter_benchmark import (build_hnsw, evaluate_quality as evaluate_postfilter,
                                       measure_requests as measure_postfilter)
 from src.reference import exact_permitted_search
@@ -142,7 +142,9 @@ class SmallWorkload(unittest.TestCase):
             {"user_id": "low", "access_level": "low", "home_department": 1,
              "role_ids": ["low_01"], "department_ids": [1]},
             {"user_id": "medium", "access_level": "medium", "home_department": 0,
-             "role_ids": ["medium_00", "low_02"], "department_ids": [0, 1, 2]}]
+             "role_ids": ["medium_00", "low_02"], "department_ids": [0, 1, 2]},
+            {"user_id": "high", "access_level": "high", "home_department": 2,
+             "role_ids": ["medium_00", "low_01", "low_02"], "department_ids": [0, 1, 2]}]
         # Question i is answered by passages i and i + 10, which are in different departments.
         labels = [(i, row) for i in range(6) for row in (i, i + 10)]
         qrels = pd.DataFrame([{"question_id": f"q{i}", "passage_id": f"p{row}"} for i, row in labels])
@@ -239,7 +241,7 @@ class TimingTests(SmallWorkload):
             self.measure({user: np.zeros(60, dtype=bool) for user in self.masks})
 
 
-class SavedIndexTests(SmallWorkload):
+class TemporaryData(SmallWorkload):
     """Build into a temporary data folder; the project's own data is never touched."""
     def setUp(self):
         super().setUp()
@@ -258,6 +260,8 @@ class SavedIndexTests(SmallWorkload):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+
+class SavedIndexTests(TemporaryData):
     def test_saved_indexes_give_the_same_results(self):
         build_all(self.cfg)
         loaded = load_role_indexes(self.cfg, self.organization)
@@ -308,6 +312,66 @@ class SavedIndexTests(SmallWorkload):
         with self.assertRaisesRegex(ValueError, "do not align"):
             build_all(self.cfg)
         self.assertFalse(self.folder.exists())
+
+
+class SweepTests(TemporaryData):
+    def setUp(self):
+        super().setUp()
+        prepared = postfilter_dir(self.cfg) / "prepared"
+        prepared.mkdir(parents=True)
+        (prepared / "meta.json").write_text("{}")
+        self.root = benchmark_dir(self.cfg)
+        context = {"emb": self.embeddings, "org": {**self.organization, "users": self.users},
+                   "workload": self.workload, "vectors": self.queries, "ids": self.question_ids,
+                   "reference_rows": self.reference, "relevant": self.relevant,
+                   "sample": self.workload, "masks": self.masks}
+        for name, value in (("load_context", context), ("postfilter_signature", {"protected_hashes": {}})):
+            patcher = patch(f"src.per_role.{name}", return_value=value)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    def test_stages_must_run_in_order(self):
+        with self.assertRaisesRegex(ValueError, "--stage build first"):
+            sweep(self.cfg, "dev")
+        build_all(self.cfg)
+        with self.assertRaisesRegex(ValueError, "--stage dev first"):
+            sweep(self.cfg, "test")
+        self.load_context.assert_not_called()  # no test data was opened
+        sweep(self.cfg, "dev")
+        sweep(self.cfg, "test")
+
+    def test_saved_outputs_use_the_shared_format(self):
+        build_all(self.cfg)
+        sweep(self.cfg, "dev")
+        meta = checked_manifest(self.root / "dev")
+        self.assertEqual(len(meta["artifact_hashes"]), 3 * len(configurations(self.cfg)) + 1)
+        with np.load(self.root / "dev" / "ef512" / "topk.npz") as saved:
+            self.assertEqual(set(saved.files), {"passage_rows", "scores", "workload_ids"})
+            self.assertEqual(saved["passage_rows"].shape, (len(self.workload), self.k))
+            for wid, rows in zip(saved["workload_ids"], saved["passage_rows"]):
+                self.assertTrue(self.masks[self.workload.user_id[wid]][rows[rows >= 0]].all())
+
+    def test_finished_split_is_protected(self):
+        build_all(self.cfg)
+        sweep(self.cfg, "dev")
+        with self.assertRaisesRegex(ValueError, "already exist"):
+            sweep(self.cfg, "dev")
+
+    def test_edited_selection_blocks_test(self):
+        build_all(self.cfg)
+        sweep(self.cfg, "dev")
+        path = self.root / "selection.json"
+        path.write_text(path.read_text().replace('"ef_search": ', '"ef_search": 9'))
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            sweep(self.cfg, "test")
+
+    def test_selection_rule(self):
+        def summary(ef, overlap, p50):
+            return {"name": f"ef{ef}", "ef_search": ef, "minimum_level_overlap": overlap, "p50_ms": p50}
+        reached = select_configuration([summary(32, .90, 1), summary(128, .96, 2), summary(512, .99, 5)], .95)
+        self.assertEqual((reached["configuration"]["name"], reached["target_met"]), ("ef128", True))
+        missed = select_configuration([summary(32, .80, 1), summary(128, .90, 2)], .95)
+        self.assertEqual((missed["configuration"]["name"], missed["target_met"]), ("ef128", False))
 
 
 if __name__ == "__main__":
