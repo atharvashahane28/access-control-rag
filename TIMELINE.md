@@ -354,6 +354,7 @@ Record every choice here so it is not re-decided.
 | Dec 21, 2026 | **No dated schedule.** The day-by-day schedule and the Dec 27 internal target (Dec 16 rows above) are replaced by an ordered plan of phases (Section 5). The only fixed date is the Dec 31 deadline. Two operating points per strategy and the cut order still stand; Step 13 is attempted only if time remains. | Both teammates work when they can, so fixed days would not be followed. |
 | Dec 21, 2026 | **Report format:** 10-page research paper in the standard ACM Conference Proceedings format. | Required by the course page, which says the format and page limit are mandatory. |
 | Dec 21, 2026 | **Per-role indexes:** same build settings as the shared index (M = 32, efConstruction = 200, seeded, one thread); efSearch ∈ {32, 128, 512}; top 5 taken from each of the user's role indexes, then merged and de-duplicated. The dev selection rule is the post-filtering one. | Same settings and rule keep the strategies comparable. |
+| Dec 22, 2026 | **Per-role efSearch grid extended to {8, 32, 128, 512}** (adds 8 to the Dec 21 row above). Decided on development results, before any per-role test run. | On dev, efSearch 32 already reaches about 0.99 overlap at every access level, so the old grid had no lossy setting for Step 8. efSearch 8 gives about 0.92. |
 
 ## 7. Open questions
 
