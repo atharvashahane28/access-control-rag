@@ -193,7 +193,7 @@ class QualityTests(SmallWorkload):
             self.evaluate(masks)
 
     def test_configurations_come_from_settings(self):
-        self.assertEqual([c["name"] for c in configurations(self.cfg)], ["ef32", "ef128", "ef512"])
+        self.assertEqual([c["name"] for c in configurations(self.cfg)], ["ef8", "ef32", "ef128", "ef512"])
         for invalid in ([], [self.k - 1], [32.0]):
             cfg = deepcopy(self.cfg)
             cfg["per_role"]["ef_search_values"] = invalid

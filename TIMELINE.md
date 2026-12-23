@@ -56,8 +56,8 @@ Status values: Not started / In progress / Done / Skipped.
 | 3 | Build the synthetic organization | Done | Nov 16, 2026. `src/organization.py`, `results/organization_summary.md`. |
 | 4 | Assign questions to users | Done | Nov 16, 2026. Test workload in `src/organization.py`; development workload added Nov 29 in `src/postfilter.py`. |
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
-| 6 | Implement the three strategies | In progress | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role code and tests written Dec 21, 2026 (`src/per_role.py`, `tests/test_per_role.py`); real indexes not built yet. In-search filtering not started. |
-| 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`). Per-role is ready to run once the checkpoint is restored; in-search still to do. |
+| 6 | Implement the three strategies | In progress | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering not started. |
+| 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`) and per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`). In-search still to run. |
 | 8 | Checkpoint: review retrieval results | Not started | Hard stop before generation (phase 4). |
 | 9 | Build the RAG pipeline | Not started | Can start now; does not depend on Steps 6 to 8. |
 | 10 | Generate answers | Not started | |
@@ -75,8 +75,9 @@ Remove a note once it no longer applies.
 
 - **Restore the shared checkpoint before running anything.** Follow `SETUP.md`: download `access-control-rag-checkpoint-2026-12-15.zip` from the team Drive (link shared privately), check its SHA-256, copy only its `data/` folder into the clone, install `requirements-cpu.txt` in a Python 3.13 `.venv`, then run the tests (all should pass) and `python -m src.postfilter_audit`. Saved files check the FAISS and NumPy versions, so use the pinned environment.
 - **Do not rerun** `src.embed`, `src.organization`, `src.reference` or `src.postfilter --stage all --force`. They regenerate or replace the shared outputs.
-- **Memory is only measured as serialized index size** (183.7 MiB for the shared index). Measure RAM in Step 7 for all three strategies.
-- **Per-role indexes are coded but not run.** After restoring the checkpoint, run `python -m src.per_role --stage <stage>` with `build`, `dev`, `test`, `memory` and `report`, in that order. Tested only on small made-up data so far. `memory` needs Linux or WSL; it measures RAM for the shared index and the role indexes.
+- **Memory:** RAM is measured for the shared index and the role indexes (see the per-role facts below). In-search filtering uses the shared index, plus a permission list per user that still has to be measured.
+- **Do not compare per-role and post-filtering latencies yet.** They were timed on different machines. Repeated per-role runs on one machine also varied (efSearch 32 on dev: p50 0.33 ms, then 0.21 ms), so time all three strategies in one session on one machine.
+- **Per-role outputs are local** (`data/benchmarks/per_role/`, about 4 GB) and are not in the Dec 15 checkpoint. Recreate them with `python -m src.per_role --stage <stage>`: `build`, `dev`, `test`, `memory`, `report`.
 - **One odd timing:** on test, `c100_ef128` has p50 0.57 ms against 1.15 ms on dev. Probably timing noise; re-check if it is used as an operating point.
 - **Python version:** the pinned environment uses Python 3.13.6. Older notes for the WSL `env` and the CSLab clone are out of date for retrieval work.
 - **Requirements files:** there are three (`requirements.txt`, `requirements-wsl.txt`, `requirements-cpu.txt`). Tidy in Step 15.
@@ -145,10 +146,21 @@ Remove a note once it no longer applies.
 - Exact search over the permitted passages (p50) takes 1.0 ms for low, 4.9 ms for medium and 20.0 ms for high users, so it is faster than HNSW post-filtering for low-access users.
 - These settings already span low to high overlap, so Step 8 can pick post-filtering operating points from saved results.
 
+**Per-role facts (test set; HNSW M=32, efConstruction=200, one CPU thread):**
+
+| Setting (efSearch) | Overlap low / med / high | p50 latency |
+|---|---|---:|
+| 8 | 0.926 / 0.922 / 0.921 | 0.09 ms |
+| 32 (dev-selected) | 0.995 / 0.991 / 0.990 | 0.20 ms |
+| 128 | 1.000 / 0.999 / 1.000 | 0.60 ms |
+| 512 | 1.000 / 1.000 / 1.000 | 1.72 ms |
+
+- Overlap is almost the same at every access level, unlike post-filtering. There were no short or empty results.
+- The cost is memory: 1,208,234 stored passages and 3,862.6 MiB of RAM, 21 times the shared index (183.9 MiB).
+
 **Notes for later steps:**
 
 - **Step 6, in-search filtering:** first check and write down how the installed FAISS version treats forbidden nodes during an HNSW search with an ID selector (walked through but hidden, or skipped). Do not call post-filtering "in-search filtering".
-- **Step 6, per-role indexes:** high roles cover 16 of 20 departments, so role indexes duplicate many passages. Measure the total memory.
 - **Step 7:** keep two recall measures with separate names: overlap with the exact permitted top 5, and recall of permitted relevance labels. Report per cell; pairs share users and questions, so they are not independent.
 - **Step 10:** the ~300-pair sample needs a written rule for mixed pairs and for questions that appear under many users.
 - **Step 11:** passages are forum answers, mostly advice and opinion; some are very short, some refer to other answers, and some "questions" are only titles.
@@ -354,6 +366,7 @@ Record every choice here so it is not re-decided.
 | Dec 21, 2026 | **No dated schedule.** The day-by-day schedule and the Dec 27 internal target (Dec 16 rows above) are replaced by an ordered plan of phases (Section 5). The only fixed date is the Dec 31 deadline. Two operating points per strategy and the cut order still stand; Step 13 is attempted only if time remains. | Both teammates work when they can, so fixed days would not be followed. |
 | Dec 21, 2026 | **Report format:** 10-page research paper in the standard ACM Conference Proceedings format. | Required by the course page, which says the format and page limit are mandatory. |
 | Dec 21, 2026 | **Per-role indexes:** same build settings as the shared index (M = 32, efConstruction = 200, seeded, one thread); efSearch ∈ {32, 128, 512}; top 5 taken from each of the user's role indexes, then merged and de-duplicated. The dev selection rule is the post-filtering one. | Same settings and rule keep the strategies comparable. |
+| Dec 22, 2026 | **Per-role efSearch grid extended to {8, 32, 128, 512}** (adds 8 to the Dec 21 row above). Decided on development results, before any per-role test run. | On dev, efSearch 32 already reaches about 0.99 overlap at every access level, so the old grid had no lossy setting for Step 8. efSearch 8 gives about 0.92. |
 
 ## 7. Open questions
 
