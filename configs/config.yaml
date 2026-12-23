@@ -66,3 +66,48 @@ per_role:                 # one HNSW index per role; build settings match postfi
   ef_construction: 200
   n_threads: 1
   ef_search_values: [8, 32, 128, 512]   # 8 gives a setting that clearly loses accuracy
+
+rag:
+  model: Qwen/Qwen2.5-7B-Instruct
+  revision: a09a35458c702b33eeacc393d103063234e8bc28
+  min_vram_gib: 22
+  max_new_tokens: 192
+  temperature: 0
+  pilot_short_workload: 18780
+  pilot_short_count: 1
+
+answer_sampling:
+  quotas:
+    low: {in_department: 100}
+    medium: {in_department: 34, cross_department: 33, mixed: 33}
+    high: {in_department: 34, cross_department: 33, mixed: 33}
+
+generation:
+  strategies: [postfilter, per_role, in_search]
+  kinds: [lossy, near_exact]
+  progress_interval: 10
+
+judge:
+  model: mistralai/Mistral-Nemo-Instruct-2407
+  revision: 04d8a90549d23fc6bd7f642064003592df51e9b3
+  min_free_gib: 30
+  max_new_tokens: 256
+  max_prompt_tokens: 8192
+  min_agreement: 0.8
+  calibration_size: 50
+  rubric_version: "1.0"
+
+judge_v2:
+  rubric_version: "2.0"
+  challenger: microsoft/phi-4
+  revision: 2db69c1c3e91a05d2c64a3185acfbaf36f744e25
+  min_free_gib: 34
+  transformers: "4.57.3"
+  accelerate: "1.12.0"
+
+calibration:
+  dev_setting: c5_ef128
+  quotas:
+    low: {in_department: 8}
+    medium: {in_department: 7, cross_department: 7, mixed: 7}
+    high: {in_department: 7, cross_department: 7, mixed: 7}
