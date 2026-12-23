@@ -384,12 +384,12 @@ def plot_overlap_latency(cfg, table, selected_name, split):
         ax.scatter(chosen.p50_ms, chosen.exact_overlap, s=190, facecolors="none", edgecolors="black",
                    linewidth=1.5, zorder=4, label="Chosen on development questions")
         for point in curve.itertuples():
-            ax.annotate(f"efSearch {point.ef_search}", (point.p50_ms, point.exact_overlap),
+            ax.annotate(str(point.ef_search), (point.p50_ms, point.exact_overlap),
                         xytext=(0, -22), textcoords="offset points", ha="center", fontsize=8)
         ax.axhline(target, color="grey", linestyle=":", linewidth=1, label=f"{target:g} overlap target")
         ax.set_xscale("log")
         ax.margins(x=.18)
-        ax.xaxis.set_major_locator(FixedLocator([2. ** power for power in range(-5, 8)]))
+        ax.xaxis.set_major_locator(FixedLocator([4. ** power for power in range(-3, 4)]))
         ax.xaxis.set_major_formatter("{x:g}")
         ax.xaxis.set_minor_formatter("")
         ax.set_ylim(-.025, 1.06)  # same scale as the post-filtering plots
@@ -400,7 +400,8 @@ def plot_overlap_latency(cfg, table, selected_name, split):
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
     fig.suptitle(f"Per-role indexes ({split}): overlap with exact search versus latency", fontsize=12)
-    fig.subplots_adjust(left=.065, right=.985, bottom=.23, top=.85, wspace=.1)
+    fig.text(.5, .905, "Labels show efSearch (search effort).", ha="center", fontsize=9)
+    fig.subplots_adjust(left=.065, right=.985, bottom=.23, top=.82, wspace=.1)
     fig.savefig(cfg["paths"]["results_dir"] / f"per_role_{split}_overlap_latency.png", dpi=180)
     plt.close(fig)
 
