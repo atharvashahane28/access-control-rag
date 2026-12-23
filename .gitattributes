@@ -1,0 +1,10 @@
+# Colab validates these artifacts byte for byte on Linux and Windows.
+src/rag/*.py text eol=lf
+src/rag/*.html text eol=lf
+calibration/*.html text eol=lf
+results/answer_sample.csv text eol=lf
+results/judge_rubric*.md text eol=lf
+notebooks/*.ipynb text eol=lf
+# Preserve historical pilot hashes.
+src/rag/pilot.py -text whitespace=cr-at-eol
+results/judge_rubric.md -text whitespace=cr-at-eol

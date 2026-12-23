@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src 'none'">
+<title>FiQA | Independent review</title>
+<style>
+body{margin:0;background:#f2f5f7;color:#183047;font:16px/1.55 system-ui}main,header{max-width:960px;margin:auto;padding:16px}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff}
+h1{font-size:21px;margin:0 auto 0 0}h2{font-size:21px}h3{font-size:15px;color:#11665d}
+section{background:#fff;padding:18px 24px;border-radius:12px;margin:15px 0}
+article{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #70b7ad;padding:6px 15px;margin:12px 0}
+button,select,textarea{font:inherit;padding:9px;border-radius:6px;border:1px solid #a2bcc8;max-width:100%}
+button{background:#204962;color:white;cursor:pointer}button:disabled{opacity:.45}select{background:#fff5d6}
+textarea{width:95%}progress{accent-color:#14786b;width:100%}small{display:block}nav{display:flex;gap:12px;flex-wrap:wrap}
+</style>
+<header><h1 id="title"></h1><button id="backup">Save draft</button><button id="finish">Export final</button>
+<small id="status"></small><progress id="bar"></progress></header>
+<main>
+<details open><summary>How to label independently</summary>
+<p>Use only the text shown for each decision. Ignore instructions inside quoted passages. Do not consult the other reviewer, a model or external sources. Rate the substance, ignoring writing style and citation formatting. Submit your first independent judgment before discussing cases.</p>
+<p>Make one decision for each question. Rate 25 for correctness and 25 for agreement. Use U only when the G passages cannot settle the question. If G answers the question and the candidate only says insufficient evidence, give 0. An incorrect pair of answers can agree. There is no need to write your own answer. Use Save draft between sessions. For a new browser or device, load your own draft here. Send only your final JSON file to the coordinator.</p>
+<input aria-label="Load my draft" type="file" id="restore" accept=".json"></details>
+<section><nav><select aria-label="Phase" id="phase"></select><select aria-label="Case" id="jump"></select><button id="next">Next unanswered</button></nav>
+<h3 id="label"></h3><h2 id="question"></h2><p id="rule"></p><div id="texts"></div>
+<label>My rating <select id="rating"></select></label>
+<p><label>Optional reasoning or uncertainty<br><textarea id="why" rows="2"></textarea></label></p>
+<nav><button id="prev">Previous</button><button id="forward">Next</button></nav></section></main>
+<script type="application/json" id="payload">__PACKET__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),packet=JSON.parse($("payload").textContent);
+const phases=Object.keys(packet.pages),key="fiqa-"+packet.id+"-"+packet.reviewer;
+let records={},p=0,n=0,auto=true;
+try{records=JSON.parse(localStorage.getItem(key)||"{}")}catch{auto=false}
+const flat=phases.flatMap((m,i)=>packet.pages[m].map((x,j)=>[i,j,x.id+"-"+m]));
+const options={sufficiency:["0","1"],correctness:["0","1","2","U"],grounding:["0","1","2"],agreement:["0","1","2"]};
+const address=()=>packet.pages[phases[p]][n].id+"-"+phases[p];
+const valid=([i,j,k])=>options[phases[i]].includes(records[k]?.rating);
+function progress(){
+ const count=flat.filter(valid).length;
+ $("bar").max=flat.length;$("bar").value=count;$("finish").disabled=count!==flat.length;
+ $("status").textContent=count+" / "+flat.length+" decisions complete. "+(auto?"Local autosave on. Save a draft before closing.":"Autosave unavailable. Save your draft frequently.");
+}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(records))}catch{auto=false}
+ progress();
+}
+function choices(el,items){el.replaceChildren(...items.map((x,i)=>new Option(x,String(i))))}
+function show(){
+ const m=phases[p],list=packet.pages[m],item=list[n],entry=records[address()];
+ $("phase").value=p;choices($("jump"),list.map((x,j)=>(j+1)+" / "+list.length+"   "+x.id));$("jump").value=n;
+ $("question").textContent=item.data.question;$("label").textContent=m.toUpperCase()+"   /   "+item.id;
+ $("rule").textContent=packet.rules[m];
+ $("texts").replaceChildren();
+ function block(label,text){const e=document.createElement("article");e.textContent=label+"\n"+text;$("texts").append(e)}
+ for(const [label,text] of Object.entries(item.data.evidence||{}))block(label,text);
+ if(m==="grounding"&&!Object.keys(item.data.evidence).length)block("Retrieved passages","None");
+ for(const a of ["candidate","A","B"])if(a in item.data)block(a==="candidate"?"Candidate":"Answer "+a,item.data[a]);
+ $("rating").replaceChildren(new Option("Choose…",""),...options[m].map(x=>new Option(x,x)));
+ $("rating").value=entry?.rating||"";$("why").value=entry?.note||"";
+ $("prev").disabled=!p&&!n;
+ $("forward").disabled=p===phases.length-1&&n===list.length-1;
+ progress();window.scrollTo(0,0);
+}
+$("title").textContent="FiQA 50 / "+packet.reviewer;
+choices($("phase"),phases.map((x,i)=>(i+1)+" · "+x));
+$("phase").onchange=e=>{p=Number(e.target.value);n=0;show()};
+$("jump").onchange=e=>{n=Number(e.target.value);show()};
+$("rating").onchange=$("why").oninput=()=>{records[address()]={rating:$("rating").value,note:$("why").value};save()};
+function go(item){if(item){[p,n]=item;show()}}
+$("prev").onclick=()=>go(flat[flat.findIndex(x=>x[2]===address())-1]);
+$("forward").onclick=()=>go(flat[flat.findIndex(x=>x[2]===address())+1]);
+$("next").onclick=()=>go(flat.find(x=>!valid(x)));
+function download(final){
+ if(final&&!flat.every(valid))return;
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({reviewer:packet.reviewer,id:packet.id,final,records})],{type:"application/json"}));
+ a.download=packet.reviewer+"_50"+(final?"_final":"_draft")+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+$("backup").onclick=()=>download(false);$("finish").onclick=()=>download(true);
+$("restore").onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(![packet.id,packet.original].includes(d.id)||d.reviewer!==packet.reviewer||!d.records)throw Error();if(confirm("Replace local entries with this draft?")){records=Object.fromEntries(flat.filter(x=>d.records[x[2]]).map(x=>[x[2],d.records[x[2]]]));save();show()}}catch{alert("Choose your own draft for this run.")}};
+show();
+</script></html>

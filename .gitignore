@@ -227,3 +227,11 @@ data.zip
 *.faiss
 *.index
 results/raw/
+
+# Individual reviewer decisions stay private.
+*_50_draft*.json
+*_50_final*.json
+Patricio_final*.json
+Atharva_final*.json
+Patricio_draft*.json
+Atharva_draft*.json

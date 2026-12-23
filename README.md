@@ -6,7 +6,19 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 ## Current checkpoint
 
-**Post-filtering and per-role index retrieval experiments are complete.** In-search filtering and LLM answer evaluation remain; the next retrieval milestone is in-search filtering.
+Post-filtering and per-role experiments are complete. Atharva is responsible for in-search filtering and the Step 8 retrieval handoff. Patricio has prepared the 300-pair sample and generation pipeline. The team selected Phi-4 for calibration after comparing it with Mistral NeMo. Full test generation and judging are pending.
+
+### Current task for both reviewers
+
+Download your own HTML file using **Download raw file** on GitHub, then open it locally in a browser. No setup or GPU is required.
+
+- [Atharva's form](calibration/Atharva_50.html)
+- [Patricio's form](calibration/Patricio_50.html)
+- [Scoring instructions](results/judge_human_calibration.md)
+
+Make 25 correctness and 25 agreement decisions independently. Return the final JSON privately. Keep ratings out of Git and PR comments.
+
+See the [notebook guide](notebooks/README.md), [sampling method](results/answers_sampling.md), [judge comparison](results/judge_v2_review.md) and [full generation instructions](results/answers_generation.md).
 
 See [TIMELINE.md](TIMELINE.md) for completed milestones, key results, and the ordered next steps.
 
@@ -63,7 +75,7 @@ python -m unittest discover -s tests -v
 python -m src.postfilter_audit
 ```
 
-Completed stages refuse replacement without `--force`; `all` can reuse a validated preparation. After changing benchmark inputs/settings, use `--stage all --force` to rebuild the benchmark. Original test embeddings, organization, and reference are never overwritten. `test` requires a valid development selection and does not choose a new winner.
+Completed stages refuse replacement without `--force`; `all` can reuse a validated preparation. Preserve the shared checkpoint. Run new experiments in separate output directories. Original test embeddings, organization, and reference are never overwritten. `test` requires a valid development selection and does not choose a new winner.
 
 ## Results and artifacts
 
@@ -76,4 +88,4 @@ Completed stages refuse replacement without `--force`; `all` can reuse a validat
 | [Organization](results/organization_summary.md) | Roles, users, permissions, and workload counts |
 | [Permitted reference](results/permitted_reference.md) | Exact-search retrieval baseline |
 
-Small aggregate CSVs and plots are in `results/postfilter_*`. Large generated artifacts are under ignored `data/`; the benchmark uses `data/benchmarks/postfilter/<model>/`. Datasets, vectors, raw results, indexes, model caches, `data.zip`, and local environments are **not included in Git**. A fresh clone needs these regenerated or restored before reproducing the experiments.
+Small aggregate CSVs and plots are in `results/postfilter_*`. Large generated artifacts are under ignored `data/`; the benchmark uses `data/benchmarks/postfilter/<model>/`. Datasets, vectors, raw results, indexes, model caches, `data.zip`, and local environments are **not included in Git**. Restore the shared checkpoint before reproducing experiments.

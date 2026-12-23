@@ -4,7 +4,7 @@
 **Team:** Atharva Shahane, Patricio Pizaña
 **Source of truth for the plan:** the course project proposal
 **Due:** December 31, 2026. There is no day-by-day schedule: work happens when it can, in the order set out in Section 5.
-**Last updated:** December 21, 2026 (track owners added; dated schedule replaced by an ordered plan)
+**Last updated:** December 23, 2026 (generation pilot, judge selection and human calibration)
 
 ---
 
@@ -20,7 +20,7 @@ Ground rules:
 - **No day-by-day dates.** The only fixed date is the Dec 31 deadline. Work follows the order of the phases in Section 5.
 - **Every change goes through a pull request** from a feature branch into `main`.
 - **Coding agents follow `AGENTS.md`** (Claude Code reads it through `CLAUDE.md`). It holds the hard rules, the files each track owns and the format of the two hand-off files.
-- **Hardware is decided when a step needs it.** Step 9 is the next step that does.
+- The development pilots used Colab A100 GPUs. The full run budget remains open.
 - Specific tool or model names below are **suggestions** unless they appear in the Decision log.
 - **The repo is public.** Never commit passwords, tokens, private links or server login details.
 
@@ -59,9 +59,9 @@ Status values: Not started / In progress / Done / Skipped.
 | 6 | Implement the three strategies | In progress | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering not started. |
 | 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`) and per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`). In-search still to run. |
 | 8 | Checkpoint: review retrieval results | Not started | Hard stop before generation (phase 4). |
-| 9 | Build the RAG pipeline | Not started | Can start now; does not depend on Steps 6 to 8. |
-| 10 | Generate answers | Not started | |
-| 11 | Judge the answers | Not started | |
+| 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
+| 10 | Generate answers | In progress | Fixed sample and generation notebook prepared. Full run awaits Step 8. |
+| 11 | Judge the answers | In progress | Mistral NeMo pilot complete. [Review](results/judge_pilot_review.md) found four validation errors and abstention scoring issues. [V2 comparison](results/judge_v2_review.md) complete. Phi-4 selected. [Human calibration](results/judge_human_calibration.md) prepared. Qwen generation complete. Use the _50 forms for independent labels. |
 | 12 | Run the analyses | Not started | |
 | 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |
@@ -69,7 +69,11 @@ Status values: Not started / In progress / Done / Skipped.
 
 ## 3a. Handover notes
 
-Remove a note once it no longer applies.
+**Generation handoff**
+
+- Both reviewers should complete their [50-decision forms](results/judge_human_calibration.md) independently. Qwen has already generated the answers. After both exports arrive, run `notebooks/11_calibration_50.ipynb` with Phi-4 and the [v2 rubric](results/judge_rubric_v2.md).
+- The [300-pair sample](results/answer_sample.csv) is fixed. [Full generation](results/answers_generation.md) has passed a simulated 2,100-row run. It still needs the Step 8 handoff and six saved settings. No test answers have been generated.
+- See the [notebook guide](notebooks/README.md) for reproduction and [judge comparison](results/judge_v2_review.md) for limitations.
 
 **Left open:**
 
@@ -83,17 +87,10 @@ Remove a note once it no longer applies.
 - **Requirements files:** there are three (`requirements.txt`, `requirements-wsl.txt`, `requirements-cpu.txt`). Tidy in Step 15.
 - **GPU model for the CSLab run is unknown.** The report can say "a GPU node of the UofT CSLab cluster".
 
-**State of the repo (as of commit `c83201a` on `main`):**
+**Retrieval artifacts**
 
-- `configs/config.yaml`; `src/` (`config.py`, `hello.py`, `data.py`, `check_data.py`, `embed.py`, `check_embeddings.py`, `organization.py`, `reference.py`, `postfilter.py`, `postfilter_benchmark.py`, `postfilter_audit.py`, `postfilter_report.py`); `tests/` (`test_permissions.py`, `test_postfilter.py`); `results/` (data, embedding, organization, reference and post-filtering reports, CSVs and plots); `README.md`; `SETUP.md`; three requirements files. `data/` is local only and ignored by git.
-- Scripts run from the repo root as modules. Finished outputs are protected unless `--force` is given, and `meta.json` files record SHA-256 hashes of inputs and outputs so stale files are refused.
 - Loaders: `load_embeddings(cfg)` (`src.embed`), `load_organization(cfg)` (`src.organization`), `load_reference(cfg)` (`src.reference`). Post-filtering outputs, the shared HNSW index, development vectors, development reference and timing samples are under `data/benchmarks/postfilter/all-mpnet-base-v2/`.
 - New strategies should reuse the post-filtering setup: the same dev and test workloads, references and timing samples, settings chosen on dev only and reported on test.
-
-**CSLab cluster (an option for Step 9):**
-
-- Partitions: `cpunodes`, `gpunodes`, `amdgpunodes`, each with a 5-day limit.
-- A command that worked: `srun --partition=gpunodes --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=1:00:00 python -m src.embed`. Download models on the login node first. `sacct` does not work there.
 
 **Data facts (after cleaning):**
 
@@ -162,7 +159,7 @@ Remove a note once it no longer applies.
 
 - **Step 6, in-search filtering:** first check and write down how the installed FAISS version treats forbidden nodes during an HNSW search with an ID selector (walked through but hidden, or skipped). Do not call post-filtering "in-search filtering".
 - **Step 7:** keep two recall measures with separate names: overlap with the exact permitted top 5, and recall of permitted relevance labels. Report per cell; pairs share users and questions, so they are not independent.
-- **Step 10:** the ~300-pair sample needs a written rule for mixed pairs and for questions that appear under many users.
+- **Step 10:** Reproduce the fixed sample with `python -m src.rag.sample`. The method and limitations are in [sampling notes](results/answers_sampling.md).
 - **Step 11:** passages are forum answers, mostly advice and opinion; some are very short, some refer to other answers, and some "questions" are only titles.
 - **Step 14 (limitations):** synthetic permissions; one dataset, embedding model and generator; 9.3% of passages cut off; the embedding model was trained partly on Stack Exchange data, the same kind of source as FiQA (verify before stating); timing is warm, sequential and machine-specific.
 
@@ -302,9 +299,9 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 **Due December 31, 2026.** There are no day-by-day dates. Work happens when it can, in the order of the phases below; each phase ends at a clean stopping point. In phases 1 to 3 the two tracks run in parallel; from phase 4 both teammates work together.
 
-**Track R (Retrieval):** finish per-role indexes and in-search filtering, run the Step 7 experiments for them, and prepare the Step 8 comparison. **Owner: Atharva.**
+**Track R (Retrieval):** finish in-search filtering, run its Step 7 experiments and prepare the Step 8 comparison. **Owner: Atharva.**
 
-**Track G (Generation):** build the RAG pipeline, choose the generator and the judge, write the rubric and draw the 300-pair sample, then run generation and judging. **Owner: Patricio.**
+**Track G (Generation):** coordinate human calibration, then run generation and judging after Step 8. **Owner: Patricio.**
 
 | Phase | Track R (Retrieval) | Track G (Generation) | Done when |
 |---|---|---|---|
@@ -317,7 +314,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 | **7. Finish (together)** | **Step 15:** re-run the analysis scripts from a clean checkout, check every number, submit by Dec 31 | | Submitted |
 
 **Gates and rules:**
-- **Phase 4 is the critical gate.** Generation cannot start until operating points are chosen. If retrieval runs late, start generation with post-filtering operating points (already available) and the reference, and add the other strategies when ready.
+- **Phase 4 gates test generation.** The current exporter requires all six operating points. Development pilots and human calibration can proceed independently.
 - **Size the LLM run in phase 3** from the trial. If generation plus judging would take more than about a day, cut scope then, not later.
 - **Leave real time for writing.** Start the report as soon as the retrieval side reaches phase 5; do not leave all of it to the final days before Dec 31.
 
@@ -367,6 +364,14 @@ Record every choice here so it is not re-decided.
 | Dec 21, 2026 | **Report format:** 10-page research paper in the standard ACM Conference Proceedings format. | Required by the course page, which says the format and page limit are mandatory. |
 | Dec 21, 2026 | **Per-role indexes:** same build settings as the shared index (M = 32, efConstruction = 200, seeded, one thread); efSearch ∈ {32, 128, 512}; top 5 taken from each of the user's role indexes, then merged and de-duplicated. The dev selection rule is the post-filtering one. | Same settings and rule keep the strategies comparable. |
 | Dec 22, 2026 | **Per-role efSearch grid extended to {8, 32, 128, 512}** (adds 8 to the Dec 21 row above). Decided on development results, before any per-role test run. | On dev, efSearch 32 already reaches about 0.99 overlap at every access level, so the old grid had no lossy setting for Step 8. efSearch 8 gives about 0.92. |
+| Dec 22, 2026 | Step 9 uses only returned passages in rank order, dropping padding without refilling. Empty contexts use the same prompt with an empty passage map and require an abstention. | Prevents padding from indexing the final passage and keeps the prompt consistent. |
+| Dec 23, 2026 | Step 9 pilot uses Colab and Qwen2.5-7B-Instruct at the revision in the rag config, FP16 and greedy decoding. | Use available compute units and check grounding and abstention before selecting the final generator. |
+| Dec 23, 2026 | Seed 42, 100 distinct questions per access level, no question repeated across levels. Keep mixed separate. Sample questions before users, starting with the smallest question pools. | Balance access groups and prevent questions eligible for many users from dominating. Use the same 300 pairs for every operating point. |
+| Dec 23, 2026 | Step 10 caches identical ordered passage IDs and prompts within a single sample pair. Keep a separate row per source with provenance and checkpoint each pair. | Avoid duplicate inference, preserve matched comparisons and allow Colab restarts. |
+| Dec 23, 2026 | Step 11 pilot uses Mistral NeMo Instruct 2407 on a fresh A100 in BF16. See `notebooks/11_judge_pilot.ipynb`. | Separate model family. Score correctness and grounding on nine development answers. Check both orders of two non-self agreement comparisons. |
+| Dec 23, 2026 | Step 11 v2 compares Mistral NeMo and Phi-4 sequentially in BF16 on the same 79 requests per judge. | Separate gold sufficiency, explicit refusal rules and synthetic controls isolate the first pilot's failure modes. No winner selected before calibration. |
+| Dec 23, 2026 | Select Phi-4 with v2 rules. Use 50 fresh development cases and two independent forms in `notebooks/11_human_calibration.ipynb`. | Check short and empty post-filtering contexts before evaluating the test set. Track human agreement and raw and adjusted judge scores separately. |
+| Dec 23, 2026 | Reduce calibration to 50 decisions per reviewer. Use `notebooks/11_calibration_50.ipynb`. | Split distinct cases evenly between correctness and agreement, balancing the seven strata. No separate human grounding or sufficiency estimates. |
 
 ## 7. Open questions
 
@@ -374,6 +379,6 @@ Record every choice here so it is not re-decided.
 |---|---|
 | Where and exactly when is the report submitted, do references count toward the 10 pages, and are slides or a presentation required? (Not on the course page; check Quercus or ask the instructor.) | Phase 5 |
 | Post-filtering was timed on a different machine from the one Track R will use. Do we re-time it on the Track R machine, in a new folder, so latencies are comparable? | Phase 3 |
-| What hardware will the generator and judge run on (CSLab GPU nodes or an RTX 2070, 8 GB)? | Phase 1 |
-| Which generator and which judge model? | Phase 1 (generator), phase 2 (judge) |
+| Which GPU and runtime budget will the full generation and judging runs require after the Colab pilot? | Phase 1 |
+| Does the judge meet the agreement target on independent calibration cases? | Before test scoring |
 | How does FAISS treat forbidden nodes in an HNSW search with an ID selector? | Phase 2 |
