@@ -6,7 +6,7 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 ## Current checkpoint
 
-**Post-filtering and per-role index retrieval experiments are complete.** In-search filtering and LLM answer evaluation remain; the next retrieval milestone is in-search filtering.
+**Retrieval experiments are complete for all three strategies:** post-filtering, in-search filtering and per-role indexes. Next are a shared timing run and LLM answer evaluation.
 
 See [TIMELINE.md](TIMELINE.md) for completed milestones, key results, and the ordered next steps.
 
@@ -72,6 +72,7 @@ Completed stages refuse replacement without `--force`; `all` can reuse a validat
 | [Development benchmark](results/postfilter_dev.md) | Parameter selection, full sweep, tables, and plots |
 | [Test benchmark](results/postfilter_test.md) | Frozen-selection results and full descriptive sweep |
 | [Per-role test benchmark](results/per_role_test.md) | Accuracy, latency and memory of one index per role |
+| [In-search test benchmark](results/in_search_test.md) | Accuracy, latency and memory of filtering inside the search |
 | [Audit summary](results/postfilter_audit.json) | Independent checks of all saved outputs |
 | [Organization](results/organization_summary.md) | Roles, users, permissions, and workload counts |
 | [Permitted reference](results/permitted_reference.md) | Exact-search retrieval baseline |

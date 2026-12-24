@@ -66,3 +66,6 @@ per_role:                 # one HNSW index per role; build settings match postfi
   ef_construction: 200
   n_threads: 1
   ef_search_values: [8, 32, 128, 512]   # 8 gives a setting that clearly loses accuracy
+
+in_search:                # filtered search on the shared post-filtering index; nothing new is built
+  ef_search_values: [32, 128, 512]

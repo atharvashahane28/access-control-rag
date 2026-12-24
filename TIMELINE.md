@@ -56,8 +56,8 @@ Status values: Not started / In progress / Done / Skipped.
 | 3 | Build the synthetic organization | Done | Nov 16, 2026. `src/organization.py`, `results/organization_summary.md`. |
 | 4 | Assign questions to users | Done | Nov 16, 2026. Test workload in `src/organization.py`; development workload added Nov 29 in `src/postfilter.py`. |
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
-| 6 | Implement the three strategies | In progress | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering not started. |
-| 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`) and per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`). In-search still to run. |
+| 6 | Implement the three strategies | Done | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering done Dec 23 (`src/in_search.py`, `tests/test_in_search.py`). |
+| 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). Still to do: time all three strategies in one session. |
 | 8 | Checkpoint: review retrieval results | Not started | Hard stop before generation (phase 4). |
 | 9 | Build the RAG pipeline | Not started | Can start now; does not depend on Steps 6 to 8. |
 | 10 | Generate answers | Not started | |
@@ -75,9 +75,9 @@ Remove a note once it no longer applies.
 
 - **Restore the shared checkpoint before running anything.** Follow `SETUP.md`: download `access-control-rag-checkpoint-2026-12-15.zip` from the team Drive (link shared privately), check its SHA-256, copy only its `data/` folder into the clone, install `requirements-cpu.txt` in a Python 3.13 `.venv`, then run the tests (all should pass) and `python -m src.postfilter_audit`. Saved files check the FAISS and NumPy versions, so use the pinned environment.
 - **Do not rerun** `src.embed`, `src.organization`, `src.reference` or `src.postfilter --stage all --force`. They regenerate or replace the shared outputs.
-- **Memory:** RAM is measured for the shared index and the role indexes (see the per-role facts below). In-search filtering uses the shared index, plus a permission list per user that still has to be measured.
-- **Do not compare per-role and post-filtering latencies yet.** They were timed on different machines. Repeated per-role runs on one machine also varied (efSearch 32 on dev: p50 0.33 ms, then 0.21 ms), so time all three strategies in one session on one machine.
-- **Per-role outputs are local** (`data/benchmarks/per_role/`, about 4 GB) and are not in the Dec 15 checkpoint. Recreate them with `python -m src.per_role --stage <stage>`: `build`, `dev`, `test`, `memory`, `report`.
+- **Memory** is measured for all three strategies; see the facts below. Post-filtering and in-search filtering use the same shared index.
+- **Do not compare latencies between strategies yet.** Post-filtering was timed on a different machine. Runs on one machine also varied (per-role efSearch 32 on dev: p50 0.33 ms, then 0.21 ms; in-search efSearch 128: 0.62 ms on dev, 0.99 ms on test), so time all three strategies in one session on one machine.
+- **Per-role and in-search outputs are local** (`data/benchmarks/per_role/`, about 4 GB, and `data/benchmarks/in_search/`) and are not in the Dec 15 checkpoint. Recreate them with `python -m src.per_role --stage <stage>` (`build`, `dev`, `test`, `memory`, `report`), then `python -m src.in_search --stage <stage>` (`dev`, `test`, `report`).
 - **One odd timing:** on test, `c100_ef128` has p50 0.57 ms against 1.15 ms on dev. Probably timing noise; re-check if it is used as an operating point.
 - **Python version:** the pinned environment uses Python 3.13.6. Older notes for the WSL `env` and the CSLab clone are out of date for retrieval work.
 - **Requirements files:** there are three (`requirements.txt`, `requirements-wsl.txt`, `requirements-cpu.txt`). Tidy in Step 15.
@@ -158,12 +158,24 @@ Remove a note once it no longer applies.
 - Overlap is almost the same at every access level, unlike post-filtering. There were no short or empty results.
 - The cost is memory: 1,208,234 stored passages and 3,862.6 MiB of RAM, 21 times the shared index (183.9 MiB).
 
+**In-search facts (test set; shared index, one CPU thread):**
+
+| Setting (efSearch) | Overlap low / med / high | Short results low / med / high | p50 latency |
+|---|---|---|---:|
+| 32 | 0.935 / 0.965 / 0.989 | 0.4% / 0.0% / 0.0% | 0.19 ms |
+| 128 (dev-selected) | 0.985 / 0.995 / 1.000 | 0.3% / 0.0% / 0.0% | 0.99 ms |
+| 512 | 0.998 / 1.000 / 1.000 | 0.0% / 0.0% / 0.0% | 2.16 ms |
+
+- **FAISS behaviour (1.16.0, checked in its source and by a test):** a filtered HNSW search walks through forbidden passages to reach others but never returns them. The filter does not change how far it searches, so distance computations equal those of an unfiltered search.
+- At the same efSearch it beats post-filtering, because it can keep any permitted passage it meets, not only those in the final candidate list. Low-access users still lose most.
+- Memory: the shared index (183.9 MiB of RAM) plus a filter of 7,200 bytes per user.
+
 **Notes for later steps:**
 
-- **Step 6, in-search filtering:** first check and write down how the installed FAISS version treats forbidden nodes during an HNSW search with an ID selector (walked through but hidden, or skipped). Do not call post-filtering "in-search filtering".
 - **Step 7:** keep two recall measures with separate names: overlap with the exact permitted top 5, and recall of permitted relevance labels. Report per cell; pairs share users and questions, so they are not independent.
 - **Step 10:** the ~300-pair sample needs a written rule for mixed pairs and for questions that appear under many users.
 - **Step 11:** passages are forum answers, mostly advice and opinion; some are very short, some refer to other answers, and some "questions" are only titles.
+- **Step 14 (method):** the proposal says in-search filtering "skips forbidden vectors during traversal". Describe what FAISS really does (see the in-search facts).
 - **Step 14 (limitations):** synthetic permissions; one dataset, embedding model and generator; 9.3% of passages cut off; the embedding model was trained partly on Stack Exchange data, the same kind of source as FiQA (verify before stating); timing is warm, sequential and machine-specific.
 
 ---
@@ -367,6 +379,7 @@ Record every choice here so it is not re-decided.
 | Dec 21, 2026 | **Report format:** 10-page research paper in the standard ACM Conference Proceedings format. | Required by the course page, which says the format and page limit are mandatory. |
 | Dec 21, 2026 | **Per-role indexes:** same build settings as the shared index (M = 32, efConstruction = 200, seeded, one thread); efSearch ∈ {32, 128, 512}; top 5 taken from each of the user's role indexes, then merged and de-duplicated. The dev selection rule is the post-filtering one. | Same settings and rule keep the strategies comparable. |
 | Dec 22, 2026 | **Per-role efSearch grid extended to {8, 32, 128, 512}** (adds 8 to the Dec 21 row above). Decided on development results, before any per-role test run. | On dev, efSearch 32 already reaches about 0.99 overlap at every access level, so the old grid had no lossy setting for Step 8. efSearch 8 gives about 0.92. |
+| Dec 23, 2026 | **In-search filtering:** the shared index searched with a FAISS ID selector (one bit per passage); efSearch ∈ {32, 128, 512}; same dev selection rule as the other strategies. | Reuses the post-filtering index, so the two strategies differ only in how they filter. |
 
 ## 7. Open questions
 
@@ -376,4 +389,3 @@ Record every choice here so it is not re-decided.
 | Post-filtering was timed on a different machine from the one Track R will use. Do we re-time it on the Track R machine, in a new folder, so latencies are comparable? | Phase 3 |
 | What hardware will the generator and judge run on (CSLab GPU nodes or an RTX 2070, 8 GB)? | Phase 1 |
 | Which generator and which judge model? | Phase 1 (generator), phase 2 (judge) |
-| How does FAISS treat forbidden nodes in an HNSW search with an ID selector? | Phase 2 |
