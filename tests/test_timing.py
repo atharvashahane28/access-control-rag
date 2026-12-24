@@ -8,9 +8,9 @@ import pandas as pd
 
 import test_per_role as fixtures
 from src.per_role import benchmark_dir
-from src.postfilter import checked_manifest, read_json
+from src.postfilter import checked_manifest, read_json, write_json
 from src.postfilter_benchmark import build_hnsw
-from src.timing import build_methods, matching_share, run
+from src.timing import build_methods, matching_share, report, run, summarize_timings
 
 
 class TimingSessionTests(fixtures.SmallWorkload):
@@ -94,3 +94,35 @@ class TimingSessionTests(fixtures.SmallWorkload):
         self.saved["in_search", "leak"] = self.reference
         with self.assertRaisesRegex(ValueError, "Unauthorized"):
             run(self.cfg, "trial", rounds=1)
+
+    def test_summary_uses_the_median_repeat_and_the_median_round(self):
+        rows = [{"strategy": "in_search", "name": "ef32", "round": number, "workload_id": wid,
+                 "access_level": level, "latency_ms": base * number + extra, "distance_computations": 10}
+                for number, base in ((1, 1), (2, 1), (3, 10))  # round 3 is slow: 30 instead of 3
+                for wid, level in enumerate(("low", "medium", "high"))
+                for extra in (0, 0, 100)]  # one slow repeat per pair
+        row = summarize_timings(pd.DataFrame(rows)).loc[("in_search", "ef32")]
+        self.assertEqual((row.p50_fastest_round, row.p50_ms, row.p50_slowest_round), (1, 2, 30))
+        self.assertEqual((row.p50_ms_low, row.distance_computations_mean), (2, 10))
+
+    def test_report_matches_the_session(self):
+        self.keep("exact", "c60_ef512", "ef512")
+        run(self.cfg, "trial", rounds=2)
+        for strategy, name in (("postfilter", "c60_ef512"), ("in_search", "ef512"), ("per_role", "ef512")):
+            folder = benchmark_dir(self.cfg, strategy) / "test"
+            folder.mkdir(parents=True)
+            write_json(folder / "summaries.json", [{"name": name, "levels": {
+                level: {"exact_overlap": .75} for level in ("low", "medium", "high")}}])
+        results = self.cfg["paths"]["results_dir"] = Path(self.cfg["paths"]["data_dir"]) / "results"
+        with patch("src.timing.input_signature", return_value={}):
+            report(self.cfg, "trial")
+            with open(self.folder / "timings.csv", "a", encoding="utf-8") as handle:
+                handle.write("x")
+            with self.assertRaisesRegex(ValueError, "Changed or missing"):
+                report(self.cfg, "trial")
+        table = pd.read_csv(results / "timing_test_summary.csv").set_index("strategy")
+        self.assertEqual(table.overlap_low.to_dict(),
+                         {"exact": 1, "postfilter": .75, "in_search": .75, "per_role": .75})
+        self.assertTrue((table.p50_fastest_round <= table.p50_ms).all())
+        self.assertIn("2 rounds in random order", (results / "timing_test.md").read_text())
+        self.assertTrue((results / "timing_test_overlap_latency.png").exists())

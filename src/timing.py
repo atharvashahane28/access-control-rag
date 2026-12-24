@@ -1,4 +1,5 @@
 """Time every strategy in one session: python -m src.timing --session NAME [--rounds N] [--force].
+Then write its report:            python -m src.timing --session NAME --report
 
 Speeds can only be compared if they come from the same machine and the same moment. This
 script loads all indexes, then goes through every setting of every strategy, plus exact
@@ -7,7 +8,8 @@ always hit the same setting. Requests, order, warm-up and repeats match the earl
 
 Before timing, every result is compared with the saved test results. A few may differ on
 another type of CPU because of rounding, so the share that matches is recorded.
-Outputs go to data/benchmarks/timing/<model>/<session>/. No earlier result is changed.
+Outputs go to data/benchmarks/timing/<model>/<session>/ and, for the report, results/timing_test*.
+No earlier result is changed.
 """
 import argparse
 import os
@@ -19,11 +21,17 @@ import pandas as pd
 
 from src import in_search, per_role
 from src.config import load_config, set_seed
+from src.organization import LEVELS
 from src.per_role import benchmark_dir, load_role_indexes, time_requests
 from src.postfilter import (benchmark_dir as postfilter_dir, checked_manifest, input_signature,
-                            load_context, manifest, single_thread, writable, write_json)
+                            load_context, manifest, read_json, single_thread, writable, write_json)
 from src.postfilter_benchmark import configurations as postfilter_configurations
 from src.postfilter_benchmark import filter_candidates, parameters
+
+
+STYLES = {"postfilter": ("Post-filtering", "#257de0", "o"),
+          "in_search": ("In-search filtering", "#f47230", "s"),
+          "per_role": ("Per-role indexes", "#00b894", "^")}
 
 
 def exact_search(vectors, masks, k):
@@ -134,6 +142,11 @@ def load_session(cfg):
     return signature, context, methods, saved
 
 
+def session_inputs(cfg, signature, rounds):
+    return {"base": signature, "timing": cfg["timing"], "rounds": rounds,
+            **{strategy: cfg[strategy] for strategy in ("in_search", "per_role")}}
+
+
 def run(cfg, session, rounds=None, force=False):
     """Check every setting, then time them all in turns."""
     settings = cfg["timing"]
@@ -165,10 +178,124 @@ def run(cfg, session, rounds=None, force=False):
             print(f"round {number + 1}/{rounds} done; load average at its start: {loads[-1]}", flush=True)
     pd.concat(tables).to_csv(folder / "timings.csv", index=False)
     write_json(folder / "checks.json", {"matching_share": shares, "load_average": loads, "machine": machine()})
-    manifest(folder, {"base": signature, "timing": settings, "rounds": rounds,
-                      **{strategy: cfg[strategy] for strategy in ("in_search", "per_role")}},
+    manifest(folder, session_inputs(cfg, signature, rounds),
              ["timings.csv", "checks.json"], n_timed_pairs=len(context["sample"]), unauthorized_results=0)
     print(f"Saved to {folder}", flush=True)
+
+
+def summarize_timings(timings):
+    """One row per setting. Each pair counts with its median repeat, and each round gives one
+    p50; the reported value is the median round, with the fastest and slowest round beside it."""
+    pairs = timings.groupby(["strategy", "name", "round", "workload_id", "access_level"], as_index=False).agg(
+        latency_ms=("latency_ms", "median"), distance_computations=("distance_computations", "first"))
+    setting = ["strategy", "name"]
+    rounds = pairs.groupby([*setting, "round"]).latency_ms.quantile([.5, .95]).unstack()
+    table = pd.DataFrame({
+        "p50_ms": rounds[.5].groupby(setting).median(),
+        "p50_fastest_round": rounds[.5].groupby(setting).min(),
+        "p50_slowest_round": rounds[.5].groupby(setting).max(),
+        "p95_ms": rounds[.95].groupby(setting).median(),
+        "distance_computations_mean": pairs.groupby(setting).distance_computations.mean()})
+    levels = pairs.groupby([*setting, "access_level", "round"]).latency_ms.median()
+    levels = levels.groupby([*setting, "access_level"]).median().unstack()
+    for level in LEVELS:
+        table[f"p50_ms_{level}"] = levels[level]
+    return table
+
+
+def add_overlap(cfg, table):
+    """Add the exact overlap of each setting, as measured on the full test set."""
+    for strategy, name in table.index:
+        if strategy == "exact":
+            overlaps = dict.fromkeys(LEVELS, 1.0)
+        else:
+            summaries = read_json(benchmark_dir(cfg, strategy) / cfg["dataset"]["split"] / "summaries.json")
+            summary = next(summary for summary in summaries if summary["name"] == name)
+            overlaps = {level: summary["levels"][level]["exact_overlap"] for level in LEVELS}
+        for level in LEVELS:
+            table.loc[(strategy, name), f"overlap_{level}"] = overlaps[level]
+    return table
+
+
+def plot(cfg, table, path):
+    """Overlap against latency, one panel per access level. Lines join the best settings."""
+    os.environ.setdefault("MPLCONFIGDIR", str(cfg["paths"]["data_dir"] / "matplotlib-cache"))
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FixedLocator
+
+    fig, axes = plt.subplots(1, len(LEVELS), figsize=(14, 5), sharex=True, sharey=True)
+    for ax, level in zip(axes, LEVELS):
+        for strategy, (label, colour, marker) in STYLES.items():
+            points = table.loc[strategy].sort_values([f"p50_ms_{level}", f"overlap_{level}"])
+            speed, overlap = points[f"p50_ms_{level}"], points[f"overlap_{level}"]
+            best = overlap > overlap.cummax().shift(fill_value=-1)  # better than everything faster
+            ax.plot(speed[best], overlap[best], color=colour, linewidth=2)
+            ax.scatter(speed, overlap, color=colour, marker=marker, s=60, edgecolors="white", zorder=3, label=label)
+        ax.axvline(table.loc[("exact", "exact"), f"p50_ms_{level}"], color="#555555", linestyle="--",
+                   linewidth=1.5, label="Exact search (overlap 1)")
+        ax.set_xscale("log")
+        ax.xaxis.set_major_locator(FixedLocator([4. ** power for power in range(-4, 4)]))
+        ax.xaxis.set_major_formatter("{x:.3g}")
+        ax.xaxis.set_minor_formatter("")
+        ax.grid(True, alpha=.22)
+        ax.set_title(f"{level.capitalize()} access")
+        ax.set_xlabel("Request p50 latency (ms, log scale)")
+    axes[0].set_ylabel("Exact permitted top-5 overlap")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
+    fig.suptitle("Overlap with exact search versus latency, all strategies timed together (test)", fontsize=12)
+    fig.subplots_adjust(left=.065, right=.985, bottom=.21, top=.86, wspace=.08)
+    fig.savefig(path, dpi=180)
+    plt.close(fig)
+
+
+def report(cfg, session):
+    """Write the table, plot and Markdown report of one finished session."""
+    folder, output = benchmark_dir(cfg, "timing") / session, cfg["paths"]["results_dir"]
+    meta = checked_manifest(folder)
+    checked_manifest(folder, session_inputs(cfg, input_signature(cfg), meta["inputs"]["rounds"]))
+    checks = read_json(folder / "checks.json")
+    table = add_overlap(cfg, summarize_timings(pd.read_csv(folder / "timings.csv")))
+    order = [("exact", "exact"), *((strategy, name) for strategy in STYLES
+                                   for name in table.loc[strategy].sort_values("p50_ms").index)]
+    table = table.loc[order]
+    output.mkdir(parents=True, exist_ok=True)
+    table.to_csv(output / "timing_test_summary.csv")
+    plot(cfg, table, output / "timing_test_overlap_latency.png")
+    machine_info, post = checks["machine"], cfg["postfilter"]
+    lines = ["# Shared timing run: test", "",
+             "All strategies and exact search, timed in turns in one session on one machine. "
+             "Use these numbers, not the separate reports, to compare speed.", "",
+             f"- **CPU:** {machine_info['cpu']}, one thread. FAISS options: {machine_info['faiss_options']}.",
+             f"- **Protocol:** {meta['inputs']['rounds']} rounds in random order; {meta['n_timed_pairs']} pairs per "
+             f"setting; per round {post['timing_warmups']} warm-up and {post['timing_repetitions']} timed repeats.",
+             f"- **Check:** at least {min(checks['matching_share'].values()):.1%} of each setting's results equal the "
+             f"saved ones. Forbidden passages returned: {meta['unauthorized_results']}.", "",
+             "| Strategy | Setting | Overlap low / med / high | p50 ms low / med / high | p50 ms, all pairs "
+             "(fastest to slowest round) | p95 ms | Mean distance computations |",
+             "|---|---|---|---|---|---:|---:|"]
+    for (strategy, name), row in table.iterrows():
+        label = STYLES[strategy][0] if strategy in STYLES else "Exact search"
+        overlap = " / ".join(f"{row[f'overlap_{level}']:.3f}" for level in LEVELS)
+        speed = " / ".join(f"{row[f'p50_ms_{level}']:.2f}" for level in LEVELS)
+        lines.append(f"| {label} | {name if strategy in STYLES else ''} | {overlap} | {speed} | {row.p50_ms:.2f} "
+                     f"({row.p50_fastest_round:.2f} to {row.p50_slowest_round:.2f}) | {row.p95_ms:.2f} | "
+                     f"{row.distance_computations_mean:,.0f} |")
+    lines += ["", "## How to read this", "",
+              "- **Overlap** is the share of the exact permitted top 5 found on the full test set. Latency comes "
+              "from the timed pairs, which are balanced over access level and question type.",
+              "- **Setting:** `c` is the number of post-filtering candidates, `ef` is efSearch (search effort).",
+              "- Each value is the median round. If the ranges of two settings overlap, treat them as equally fast.",
+              "- **Exact search** scans only the user's permitted passages, using an index built beforehand for "
+              "each user. Building it is not timed.",
+              "- Times cover the search, filtering and merging of one request, not embedding the question.", "",
+              "![Overlap versus latency](timing_test_overlap_latency.png)", "",
+              "Lines join the settings that no faster setting of the same strategy beats. "
+              "Full table: `timing_test_summary.csv`.", ""]
+    (output / "timing_test.md").write_text("\n".join(lines), encoding="utf-8")
+    print("Wrote results/timing_test.md", flush=True)
 
 
 def main():
@@ -176,10 +303,14 @@ def main():
     parser.add_argument("--session", required=True, help="name of the output folder, for example trial")
     parser.add_argument("--rounds", type=int, help="override the number of rounds in the config")
     parser.add_argument("--force", action="store_true", help="replace this session's own outputs")
+    parser.add_argument("--report", action="store_true", help="write the report of a finished session")
     args = parser.parse_args()
     cfg = load_config()
     set_seed(cfg["seed"])
-    run(cfg, args.session, args.rounds, args.force)
+    if args.report:
+        report(cfg, args.session)
+    else:
+        run(cfg, args.session, args.rounds, args.force)
 
 
 if __name__ == "__main__":
