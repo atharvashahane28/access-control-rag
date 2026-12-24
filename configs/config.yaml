@@ -69,3 +69,7 @@ per_role:                 # one HNSW index per role; build settings match postfi
 
 in_search:                # filtered search on the shared post-filtering index; nothing new is built
   ef_search_values: [32, 128, 512]
+
+timing:                   # all strategies timed together on one machine; repeats and warm-ups come from postfilter
+  rounds: 5
+  min_match: 0.99         # stop if fewer results than this share equal the saved ones
