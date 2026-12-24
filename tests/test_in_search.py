@@ -1,5 +1,7 @@
 """In-search filtering tests on small made-up data; no checkpoint needed."""
 import gc
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -8,9 +10,11 @@ import numpy as np
 import pandas as pd
 
 from src.config import load_config
-from src.in_search import evaluate_quality, measure_requests, permission_filter, search_user
-from src.organization import build_workload
-from src.per_role import configurations
+from src.in_search import (evaluate_quality, measure_requests, permission_filter, report,
+                           search_user, sweep)
+from src.organization import build_workload, file_hash
+from src.per_role import benchmark_dir, configurations
+from src.postfilter import benchmark_dir as postfilter_dir, checked_manifest, manifest
 from src.postfilter_benchmark import (build_hnsw, evaluate_quality as evaluate_postfilter,
                                       measure_requests as measure_postfilter)
 from src.reference import exact_permitted_search
@@ -84,7 +88,7 @@ class SearchTests(unittest.TestCase):
             permission_filter(np.zeros(10, dtype=bool))
 
 
-class MeasurementTests(unittest.TestCase):
+class SmallWorkload(unittest.TestCase):
     """Three users, 12 questions and 300 passages in 5 departments."""
     def setUp(self):
         self.cfg = load_config()
@@ -94,8 +98,8 @@ class MeasurementTests(unittest.TestCase):
         self.departments = np.arange(300) % 5
         self.passage_ids = [f"p{row}" for row in range(300)]
         self.question_ids = [f"q{row}" for row in range(12)]
-        users = [{"user_id": level, "access_level": level, "home_department": 0, "department_ids": granted}
-                 for level, granted in (("low", [0]), ("medium", [0, 1]), ("high", [0, 1, 2, 3]))]
+        users = self.users = [{"user_id": level, "access_level": level, "home_department": 0, "department_ids": granted}
+                              for level, granted in (("low", [0]), ("medium", [0, 1]), ("high", [0, 1, 2, 3]))]
         # Question i is answered by passage i and by one passage every user may see.
         labels = {f"q{i}": sorted({i, 5 * i}) for i in range(12)}
         qrels = pd.DataFrame([{"question_id": qid, "passage_id": f"p{row}"}
@@ -110,6 +114,8 @@ class MeasurementTests(unittest.TestCase):
         self.configuration = configurations(self.cfg, "in_search")[-1]
         self.postfilter = {"candidate_count": 25, "ef_search": 128}
 
+
+class MeasurementTests(SmallWorkload):
     def evaluate(self):
         return evaluate_quality(self.index, self.queries, self.question_ids, self.workload, self.reference,
                                 self.passage_ids, self.masks, self.relevant, self.configuration, self.k)
@@ -150,6 +156,73 @@ class MeasurementTests(unittest.TestCase):
                 self.evaluate()
             with self.assertRaisesRegex(ValueError, "Unauthorized"):
                 self.measure()
+
+
+class StageTests(SmallWorkload):
+    """Run the stages in a temporary data folder; the project's own data is never touched."""
+    def setUp(self):
+        super().setUp()
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.cfg["paths"]["data_dir"] = Path(temporary.name)
+        self.results = self.cfg["paths"]["results_dir"] = Path(temporary.name) / "results"
+        self.root, signature = benchmark_dir(self.cfg, "in_search"), {"protected_hashes": {}}
+        for name in ("prepared", "shared"):
+            (postfilter_dir(self.cfg) / name).mkdir(parents=True)
+        (postfilter_dir(self.cfg) / "prepared" / "meta.json").write_text("{}")
+        self.shared = postfilter_dir(self.cfg) / "shared"
+        faiss.write_index(self.index, str(self.shared / "shared.faiss"))
+        manifest(self.shared, signature, ["shared.faiss"])
+        organization = {"users": self.users, "departments": pd.DataFrame(
+            {"passage_id": self.passage_ids, "department_id": self.departments})}
+        context = {"emb": {"passage_ids": self.passage_ids}, "org": organization, "workload": self.workload,
+                   "vectors": self.queries, "ids": self.question_ids, "reference_rows": self.reference,
+                   "relevant": self.relevant, "sample": self.workload, "masks": self.masks}
+        for name, value in (("src.per_role.load_context", context), ("builtins.print", None),
+                            ("src.per_role.postfilter_signature", signature),
+                            ("src.in_search.load_organization", organization)):
+            patcher = patch(name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_dev_must_run_before_test_and_results_are_protected(self):
+        with self.assertRaisesRegex(ValueError, "--stage dev first"):
+            sweep(self.cfg, "test")
+        sweep(self.cfg, "dev")
+        sweep(self.cfg, "test")
+        with self.assertRaisesRegex(ValueError, "already exist"):
+            sweep(self.cfg, "test")
+        with np.load(self.root / "test" / "ef512" / "topk.npz") as saved:
+            self.assertEqual(set(saved.files), {"passage_rows", "scores", "workload_ids"})
+            for wid, rows in zip(saved["workload_ids"], saved["passage_rows"]):
+                self.assertTrue(self.masks[self.workload.user_id[wid]][rows[rows >= 0]].all())
+
+    def test_changed_shared_index_is_refused(self):
+        with open(self.shared / "shared.faiss", "ab") as handle:
+            handle.write(b"x")
+        with self.assertRaisesRegex(ValueError, "Changed or missing"):
+            sweep(self.cfg, "dev")
+        self.assertFalse((self.root / "dev").exists())
+
+    def test_report_matches_saved_results(self):
+        sweep(self.cfg, "dev")
+        per_role = benchmark_dir(self.cfg)
+        for name in ("indexes", "memory"):
+            (per_role / name).mkdir(parents=True)
+        (per_role / "indexes" / "meta.json").write_text("{}")
+        manifest(per_role / "memory", {"shared_meta_sha256": file_hash(self.shared / "meta.json"),
+                                       "indexes_meta_sha256": file_hash(per_role / "indexes" / "meta.json")},
+                 [], shared_index={"n_passages": 300, "ram_bytes": 2**20, "serialized_bytes": 2**20})
+        report(self.cfg)
+        text = (self.results / "in_search_dev.md").read_text()
+        self.assertIn("# In-search filtering: dev", text)
+        self.assertIn("permission filter of 38 bytes", text)  # 300 passages, one bit each
+        self.assertTrue((self.results / "in_search_dev_overlap_latency.png").exists())
+        self.assertFalse((self.results / "in_search_test.md").exists())
+        table = pd.read_csv(self.results / "in_search_dev_summary.csv")
+        low = pd.read_csv(self.root / "dev" / "ef32" / "metrics.csv").query("access_level == 'low'")
+        row = table[(table["name"] == "ef32") & (table.access_level == "low")].iloc[0]
+        self.assertAlmostEqual(row.exact_overlap, low.exact_overlap.mean())
 
 
 if __name__ == "__main__":
