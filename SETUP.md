@@ -78,7 +78,7 @@ The CPU setup intentionally validates through tests and audits. `src.hello` and 
 
 ## 4. Resume work
 
-**Next milestone: in-search filtering.** Post-filtering and per-role indexes are done. Reuse the existing permissions, development/test workloads, exact references, and timing samples. Tune on development only; retain the frozen post-filtering configuration (`k'=500`, `efSearch=512`).
+**Next milestone: time all three strategies in one session.** Their separate experiments are done. Reuse the existing permissions, development/test workloads, exact references, and timing samples. Tune on development only; retain the frozen post-filtering configuration (`k'=500`, `efSearch=512`).
 
 The checkpoint is already prepared and evaluated. Start with implementation/tests rather than rerunning `src.embed`, `src.organization`, `src.reference`, or `src.postfilter --stage all --force`. Those commands regenerate or replace completed outputs. Treat timing results from another machine as a new measurement session.
 
