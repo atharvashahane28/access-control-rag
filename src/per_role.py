@@ -48,11 +48,11 @@ def build_role_index(passage_vectors, departments, role, settings, seed):
     return {"role_id": role["role_id"], "index": index, "rows": rows, "build_seconds": seconds}
 
 
-def configurations(cfg):
+def configurations(cfg, strategy="per_role"):
     """One configuration per efSearch value, the only setting that varies."""
-    efforts = sorted(set(cfg["per_role"]["ef_search_values"]))
+    efforts = sorted(set(cfg[strategy]["ef_search_values"]))
     if not efforts or any(not isinstance(v, int) or v < cfg["retrieval"]["k"] for v in efforts):
-        raise ValueError("Per-role efSearch values must be integers >= k")
+        raise ValueError(f"{strategy} efSearch values must be integers >= k")
     return [{"name": f"ef{ef}", "ef_search": ef} for ef in efforts]
 
 
@@ -100,6 +100,20 @@ def search_user(role_indexes, user, query, k, configuration):
     return merge_results([(rows[0], scores[0]) for rows, scores in results], k)
 
 
+def quality_record(pair, rows, reference_rows, passage_ids, allowed, relevant, k):
+    """Accuracy of one question-user pair, with the same columns as post-filtering."""
+    valid_rows = rows[rows >= 0]
+    if not allowed[valid_rows].all() or len(np.unique(valid_rows)) != len(valid_rows):
+        raise ValueError("Unauthorized or duplicate results")
+    wanted = {pid for pid, row in relevant[pair["question_id"]] if allowed[row]}
+    if len(wanted) != pair["n_relevant_permitted"]:
+        raise ValueError("Workload relevance counts no longer match permissions")
+    return {**pair, "exact_overlap": exact_overlap(rows, reference_rows[pair["workload_id"]]),
+            **relevance_metrics([passage_ids[r] for r in valid_rows], wanted, k),
+            "n_returned": len(valid_rows), "short_result": int(len(valid_rows) < k),
+            "empty_result": int(len(valid_rows) == 0), "unauthorized_results": 0}
+
+
 def evaluate_quality(role_results, question_ids, workload, reference_rows,
                      passage_ids, allowed_masks, users, relevant, k):
     """Measure accuracy on every question-user pair, with the same columns as post-filtering.
@@ -119,39 +133,27 @@ def evaluate_quality(role_results, question_ids, workload, reference_rows,
         rows, scores = merge_results(
             [(role_results[role_id][0][question], role_results[role_id][1][question])
              for role_id in user_roles[pair["user_id"]]], k)
-        valid_rows = rows[rows >= 0]
-        if not allowed[valid_rows].all():
-            raise ValueError("Unauthorized per-role results")
-        wanted = {pid for pid, row in relevant[pair["question_id"]] if allowed[row]}
-        if len(wanted) != pair["n_relevant_permitted"]:
-            raise ValueError("Workload relevance counts no longer match permissions")
         all_rows[wid], all_scores[wid] = rows, scores
-        records.append({**pair, "exact_overlap": exact_overlap(rows, reference_rows[wid]),
-                        **relevance_metrics([passage_ids[r] for r in valid_rows], wanted, k),
-                        "n_returned": len(valid_rows), "short_result": int(len(valid_rows) < k),
-                        "empty_result": int(len(valid_rows) == 0), "unauthorized_results": 0})
+        records.append(quality_record(pair, rows, reference_rows, passage_ids, allowed, relevant, k))
     return all_rows, all_scores, pd.DataFrame(records)
 
 
-def measure_requests(role_indexes, question_vectors, question_ids, sample, allowed_masks,
-                     users, settings, seed, k, configuration):
+def time_requests(search_for, question_vectors, question_ids, sample, allowed_masks, settings, seed):
     """Time single requests in the same order and with the same repeats as post-filtering.
 
-    Every request searches all of the user's role indexes again and merges them.
-    Distance computations are summed over those roles in a separate untimed pass.
-    The caller limits the CPU threads.
+    `search_for(user_id)` prepares a user (untimed) and returns the function that is
+    timed: question vector in, (rows, scores) out. Distance computations are counted
+    in a separate untimed pass. The caller limits the CPU threads.
     """
     query_rows = {qid: row for row, qid in enumerate(question_ids)}
-    user_map = {user["user_id"]: user for user in users}
     pairs = {int(pair["workload_id"]): pair for pair in sample.to_dict("records")}
     warmups, repeats = settings["timing_warmups"], settings["timing_repetitions"]
     records = []
     for user_id, phases in timing_schedule(sample, seed, warmups + repeats):
-        user, allowed = user_map[user_id], allowed_masks[user_id]
+        search, allowed = search_for(user_id), allowed_masks[user_id]
 
         def request(wid):
-            query = question_vectors[query_rows[pairs[wid]["question_id"]]]
-            return search_user(role_indexes, user, query, k, configuration)
+            return search(question_vectors[query_rows[pairs[wid]["question_id"]]])
 
         for phase, ordered_ids in enumerate(phases):
             for wid in map(int, ordered_ids):
@@ -173,6 +175,17 @@ def measure_requests(role_indexes, question_vectors, question_ids, sample, allow
         for record in records[-len(phases[0]) * repeats:]:
             record["distance_computations"] = distances[record["workload_id"]]
     return pd.DataFrame(records).sort_values(["workload_id", "repeat"])
+
+
+def measure_requests(role_indexes, question_vectors, question_ids, sample, allowed_masks,
+                     users, settings, seed, k, configuration):
+    """Time per-role requests: each one searches all of the user's role indexes and merges them."""
+    user_map = {user["user_id"]: user for user in users}
+
+    def search_for(user_id):
+        return lambda query: search_user(role_indexes, user_map[user_id], query, k, configuration)
+
+    return time_requests(search_for, question_vectors, question_ids, sample, allowed_masks, settings, seed)
 
 
 def benchmark_dir(cfg):

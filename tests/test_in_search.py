@@ -1,13 +1,18 @@
 """In-search filtering tests on small made-up data; no checkpoint needed."""
 import gc
 import unittest
+from unittest.mock import patch
 
 import faiss
 import numpy as np
+import pandas as pd
 
 from src.config import load_config
-from src.in_search import permission_filter, search_user
-from src.postfilter_benchmark import build_hnsw
+from src.in_search import evaluate_quality, measure_requests, permission_filter, search_user
+from src.organization import build_workload
+from src.per_role import configurations
+from src.postfilter_benchmark import (build_hnsw, evaluate_quality as evaluate_postfilter,
+                                      measure_requests as measure_postfilter)
 from src.reference import exact_permitted_search
 
 
@@ -77,6 +82,74 @@ class SearchTests(unittest.TestCase):
     def test_user_without_passages_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "no permitted"):
             permission_filter(np.zeros(10, dtype=bool))
+
+
+class MeasurementTests(unittest.TestCase):
+    """Three users, 12 questions and 300 passages in 5 departments."""
+    def setUp(self):
+        self.cfg = load_config()
+        self.k, self.seed = self.cfg["retrieval"]["k"], self.cfg["seed"]
+        rng = np.random.default_rng(1)
+        self.vectors, self.queries = normalized(rng.normal(size=(300, 8))), normalized(rng.normal(size=(12, 8)))
+        self.departments = np.arange(300) % 5
+        self.passage_ids = [f"p{row}" for row in range(300)]
+        self.question_ids = [f"q{row}" for row in range(12)]
+        users = [{"user_id": level, "access_level": level, "home_department": 0, "department_ids": granted}
+                 for level, granted in (("low", [0]), ("medium", [0, 1]), ("high", [0, 1, 2, 3]))]
+        # Question i is answered by passage i and by one passage every user may see.
+        labels = {f"q{i}": sorted({i, 5 * i}) for i in range(12)}
+        qrels = pd.DataFrame([{"question_id": qid, "passage_id": f"p{row}"}
+                              for qid, rows in labels.items() for row in rows])
+        self.relevant = {qid: [(f"p{row}", row) for row in rows] for qid, rows in labels.items()}
+        self.workload = build_workload(self.passage_ids, self.question_ids, self.departments, qrels, users)
+        self.masks = {u["user_id"]: np.isin(self.departments, u["department_ids"]) for u in users}
+        self.reference = np.array([exact_permitted_search(
+            self.vectors, self.queries[[int(pair.question_id[1:])]],
+            np.flatnonzero(self.masks[pair.user_id]), self.k)[0][0] for pair in self.workload.itertuples()])
+        self.index, _ = build_hnsw(self.vectors, self.cfg["postfilter"], self.seed)
+        self.configuration = configurations(self.cfg, "in_search")[-1]
+        self.postfilter = {"candidate_count": 25, "ef_search": 128}
+
+    def evaluate(self):
+        return evaluate_quality(self.index, self.queries, self.question_ids, self.workload, self.reference,
+                                self.passage_ids, self.masks, self.relevant, self.configuration, self.k)
+
+    def measure(self):
+        return measure_requests(self.index, self.queries, self.question_ids, self.workload, self.masks,
+                                self.cfg["postfilter"], self.seed, self.k, self.configuration)
+
+    def test_accuracy_matches_single_requests_and_the_exact_reference(self):
+        rows, scores, metrics = self.evaluate()
+        self.assertTrue((metrics.exact_overlap == 1).all())  # effort is above the corpus size
+        self.assertEqual(metrics.workload_id.tolist(), self.workload.workload_id.tolist())
+        for pair in self.workload.itertuples():
+            single, single_scores = search_user(
+                self.index, self.queries[int(pair.question_id[1:])],
+                permission_filter(self.masks[pair.user_id]), self.k, self.configuration)
+            self.assertEqual(rows[pair.workload_id].tolist(), single.tolist())
+            np.testing.assert_allclose(scores[pair.workload_id], single_scores, rtol=1e-5)
+
+    def test_same_tables_as_postfiltering(self):
+        _, _, metrics = evaluate_postfilter(
+            self.index, self.queries, self.question_ids, self.workload, self.reference, self.passage_ids,
+            self.masks, self.relevant, self.postfilter, self.k)
+        self.assertEqual(self.evaluate()[2].columns.tolist(), metrics.columns.tolist())
+        expected, _ = measure_postfilter(
+            self.index, self.vectors, self.queries, self.question_ids, self.workload, self.masks,
+            self.cfg["postfilter"], self.seed, self.k, self.postfilter)
+        timings, keys = self.measure(), ["workload_id", "repeat"]
+        self.assertEqual(timings.columns.tolist(), expected.columns.tolist())
+        self.assertEqual(timings[keys].values.tolist(), expected[keys].values.tolist())
+        self.assertTrue((timings.latency_ms > 0).all())
+        self.assertTrue((timings.distance_computations > 0).all())
+
+    def test_forbidden_results_stop_both_measurements(self):
+        everything = permission_filter(np.ones(300, dtype=bool))
+        with patch("src.in_search.permission_filter", return_value=everything):  # a broken filter
+            with self.assertRaisesRegex(ValueError, "Unauthorized"):
+                self.evaluate()
+            with self.assertRaisesRegex(ValueError, "Unauthorized"):
+                self.measure()
 
 
 if __name__ == "__main__":
