@@ -53,6 +53,7 @@ def preflight(bundle, sample, spec):
     check_points(bundle["points"], bundle["generation"])
     sources = ["reference"] + [p["name"] for p in bundle["points"]]
     rows = list(csv.DictReader(io.StringIO(sample.decode())))
+    changed = {name: 0 for name in sources[1:]}
     calls = 0
     for row, pair in zip(rows, bundle["pairs"], strict=True):
         if any(str(pair[k]) != v for k, v in row.items()) or set(pair["contexts"]) != set(sources):
@@ -70,10 +71,14 @@ def preflight(bundle, sample, spec):
             questions.add(payload["question"])
         if len(questions) != 1:
             raise ValueError("Different questions within one pair")
+        baseline = pair["contexts"]["reference"]["passage_ids"]
+        for name in changed:
+            changed[name] += pair["contexts"][name]["passage_ids"] != baseline
         calls += len(unique)
     if not rows:
         raise ValueError("Empty sample")
-    return {"pairs": len(rows), "rows": len(rows)*len(sources), "calls": calls}
+    return {"pairs": len(rows), "rows": len(rows)*len(sources), "calls": calls,
+            "changed_ordered_passages": changed}
 
 
 def read_inputs(root, spec):

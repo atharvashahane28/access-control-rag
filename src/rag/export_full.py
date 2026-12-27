@@ -11,7 +11,7 @@ from src.embed import load_embeddings
 from src.postfilter import masks_for
 from src.reference import load_reference
 from src.rag.preview import permitted_ids, render
-from src.rag.sample import draw
+from src.rag.sample import expanded_sample
 from src.rag.generation import check_points, encode, sha, save_once
 
 
@@ -52,7 +52,7 @@ def prepare(cfg):
     ref = load_reference(cfg)
     org = ref["organization"]
     workload = org["workload"]
-    sample = draw(workload, cfg["answer_sampling"]["quotas"], cfg["seed"])
+    sample = expanded_sample(workload, cfg)
     raw = (cfg["paths"]["results_dir"] / "answer_sample.csv").read_bytes()
     if raw.decode().replace("\r\n", "\n") != sample.to_csv(index=False, lineterminator="\n"):
         raise ValueError("Sample differs from the frozen workload draw")
@@ -99,7 +99,7 @@ def main():
         point["artifact_sha256"] = fingerprint
     bundle = dict(split="test", seed=cfg["seed"], settings=cfg["rag"], k=k,
                   generation=cfg["generation"], sample_sha256=sha(raw), points=points, pairs=pairs)
-    dest = cfg["paths"]["data_dir"] / "rag/full"
+    dest = cfg["paths"]["data_dir"] / "rag/full_600"
     dest.mkdir(parents=True, exist_ok=True)
     data = encode(bundle)
     save_once(dest / "contexts.json", data)

@@ -62,6 +62,11 @@ class GenerationTests(unittest.TestCase):
                 if "from google.colab" in code or "%pip" in code:
                     continue
                 if code.startswith("spec ="):
+                    csv_path = inputs / "answer_sample.csv"
+                    csv_path.write_bytes((REPO_ROOT / "results/answer_sample_300.csv").read_bytes())
+                    with self.assertRaisesRegex(ValueError, "CSV checksum"):
+                        exec(code, env)
+                    csv_path.write_bytes(sample)
                     with self.assertRaises(FileNotFoundError):
                         exec(code, env)
                     (inputs / "contexts.json").write_bytes(encode(bundle))
@@ -72,8 +77,10 @@ class GenerationTests(unittest.TestCase):
                     env["execute"].__kwdefaults__["factory"] = mock_model
                 else:
                     exec(code, env)
-            self.assertEqual(len(env["rows"]), 2100)
-            self.assertEqual(len(env["fresh"]), 1200)
+            self.assertEqual(len(env["rows"]), 4200)
+            self.assertEqual(len(env["fresh"]), 2400)
+            self.assertEqual(sorted(env["stats"]["changed_ordered_passages"].values()),
+                             [0, 0, 600, 600, 600, 600])
             self.assertEqual(env["rows"][1]["reused_from"], "reference")
             self.assertIsNone(env["rows"][2]["reused_from"])
 

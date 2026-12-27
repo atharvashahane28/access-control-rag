@@ -4,7 +4,7 @@
 **Team:** Atharva Shahane, Patricio Pizaña
 **Source of truth for the plan:** the course project proposal
 **Due:** December 31, 2026. There is no day-by-day schedule: work happens when it can, in the order set out in Section 5.
-**Last updated:** December 23, 2026 (generation pilot, judge selection and human calibration)
+**Last updated:** December 27, 2026 (expanded Step 10 sample)
 
 ---
 
@@ -42,7 +42,7 @@ Companies build RAG assistants over internal documents, and each employee may on
 | Library | FAISS, with HNSW indexes |
 | k | Top 5 passages go into the prompt |
 | RAG pipeline | Fixed prompt and fixed small open LLM. Only retrieval changes |
-| Answer evaluation | About 300 questions, LLM judge (different model from the generator), about 50 judgments checked by hand |
+| Answer evaluation | 600 questions, LLM judge (different model from the generator), about 50 judgments checked by hand |
 
 ## 3. Status tracker
 
@@ -72,7 +72,7 @@ Status values: Not started / In progress / Done / Skipped.
 **Generation handoff**
 
 - Both [independent reviews](results/judge_human_calibration.md) are complete. Use the original private exports to run `notebooks/11_calibration_50.ipynb` with Phi-4 and the [v2 rubric](results/judge_rubric_v2.md).
-- The [300-pair sample](results/answer_sample.csv) is fixed. [Full generation](results/answers_generation.md) has passed a simulated 2,100-row run. It still needs the Step 8 handoff and six saved settings. No test answers have been generated.
+- The [600-pair sample](results/answer_sample.csv) is fixed. [Full generation](results/answers_generation.md) has passed a simulated 4,200-row run. It still needs the Step 8 handoff and six saved settings. No test answers have been generated.
 - See the [notebook guide](notebooks/README.md) for reproduction and [judge comparison](results/judge_v2_review.md) for limitations.
 
 **Left open:**
@@ -250,7 +250,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 ### Step 10: Generate answers
 
 **What to do:**
-- Sample about 300 test pairs, **stratified** by access level and question type, with a written rule for mixed pairs and repeated questions. Fix the sample with the seed and save it (this can be done before Step 8).
+- Use 600 test pairs, **stratified** by access level and question type, with a written rule for mixed pairs and repeated questions. Fix the sample with the seed and save it (this can be done before Step 8).
 - Generate answers from (a) the reference context and (b) each strategy at each operating point.
 - **Cache:** if a strategy returns exactly the reference's 5 passages in the same order, reuse the reference answer.
 - Save every answer with the exact passages used.
@@ -318,7 +318,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 | Phase | Track R (Retrieval) | Track G (Generation) | Done when |
 |---|---|---|---|
 | **1. Set up** | Restore the checkpoint (Section 3a). Start **per-role indexes** | Choose **hardware** and **generator**. Write the fixed prompt, including the rule for short and empty results | Both teammates on the same data; decisions logged |
-| **2. Build** | Per-role indexes built and tested. Then **in-search filtering**: check FAISS behaviour, implement, test | Pipeline answers 5 to 10 questions from reference context; read by eye. Choose the **judge** and write the rubric. Draw and save the **300-pair sample** | All three strategies implemented; pipeline and judge working |
+| **2. Build** | Per-role indexes built and tested. Then **in-search filtering**: check FAISS behaviour, implement, test | Pipeline answers 5 to 10 questions from reference context; read by eye. Choose the **judge** and write the rubric. Draw and save the **600-pair sample** | All three strategies implemented; pipeline and judge working |
 | **3. Measure** | Step 7 sweeps for per-role and in-search on dev and test; measure memory | Trial run: generate and judge about 20 pairs; estimate the full run time | Retrieval results for all strategies; run-time estimate |
 | **4. Checkpoint (together, hard stop)** | **Step 8:** pick 2 operating points per strategy; write `results/operating_points.json` | Start **generation** (can run unattended) | Operating points logged; generation running |
 | **5. Answers** | Start the **report**: introduction, background, method, retrieval results | Generation finishes; run **judging**. Both teammates hand-label the same 50 judgments independently; measure agreement and fix the rubric if below ~80% | Every answer judged |
@@ -333,7 +333,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 **If behind, cut in this order:**
 1. Step 13.
 2. 1 lossy operating point per strategy, plus the reference.
-3. Shrink the sample from 300 to 200 pairs.
+3. If compute is exhausted, agree on a smaller scope before generation and retain the archived 300-pair baseline.
 4. Hand check by one person instead of two.
 5. Keep in-search filtering (it is in the proposal). If FAISS behaviour stays unclear, implement it with the ID selector and state exactly what it does.
 
@@ -385,6 +385,7 @@ Record every choice here so it is not re-decided.
 | Dec 23, 2026 | Step 11 v2 compares Mistral NeMo and Phi-4 sequentially in BF16 on the same 79 requests per judge. | Separate gold sufficiency, explicit refusal rules and synthetic controls isolate the first pilot's failure modes. No winner selected before calibration. |
 | Dec 23, 2026 | Select Phi-4 with v2 rules. Use 50 fresh development cases and two independent forms in `notebooks/11_human_calibration.ipynb`. | Check short and empty post-filtering contexts before evaluating the test set. Track human agreement and raw and adjusted judge scores separately. |
 | Dec 23, 2026 | Reduce calibration to 50 decisions per reviewer. Use `notebooks/11_calibration_50.ipynb`. | Split distinct cases evenly between correctness and agreement, balancing the seven strata. No separate human grounding or sufficiency estimates. |
+| Dec 27, 2026 | Expand Step 10 to 600 pairs before generation. Preserve the original 300 as IDs 0–299 and append 300 unseen questions. | Few in-search results differed from the reference. Extra pairs improve coverage without selecting individual cases by outcome. |
 
 ## 7. Open questions
 

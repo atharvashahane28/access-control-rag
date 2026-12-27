@@ -78,6 +78,10 @@ rag:
 
 answer_sampling:
   quotas:
+    low: {in_department: 200}
+    medium: {in_department: 67, cross_department: 67, mixed: 66}
+    high: {in_department: 67, cross_department: 67, mixed: 66}
+  original_quotas:
     low: {in_department: 100}
     medium: {in_department: 34, cross_department: 33, mixed: 33}
     high: {in_department: 34, cross_department: 33, mixed: 33}

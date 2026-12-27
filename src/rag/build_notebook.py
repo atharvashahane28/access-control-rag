@@ -20,7 +20,7 @@ def build(cfg):
                 split="test", k=cfg["retrieval"]["k"],
                 sample_sha256=sha((cfg["paths"]["results_dir"] / "answer_sample.csv").read_bytes()))
     md("""# Permission-aware RAG · Full generation
-**Step 10 · 300 test pairs · 7 sources per pair**
+**Step 10 · 600 test pairs · 7 sources per pair**
 
 Start on CPU with the Professional account. Run sections 1 and 2 first. The sample alone is enough to check the CSV. The full preflight needs both context files from the Step 8 handoff. Wait for a successful check before choosing a GPU.
 
@@ -29,7 +29,7 @@ To resume on a fresh GPU runtime, run sections 1–4. For read-only review run s
     code('''from google.colab import drive
 drive.mount("/content/drive")
 from pathlib import Path
-root = Path("/content/drive/MyDrive/CSC2508 - Access Control RAG/10 - Answer generation")''')
+root = Path("/content/drive/MyDrive/CSC2508 - Access Control RAG/10 - Answer generation/600 pairs")''')
     modules = []
     for name in ("pilot", "validation", "generation"):
         source = Path(__file__).with_name(name + ".py").read_text(encoding="utf8")
@@ -40,7 +40,7 @@ root = Path("/content/drive/MyDrive/CSC2508 - Access Control RAG/10 - Answer gen
     for module in modules:
         code(module)
     md("""## 2 · Check inputs and count model calls
-The CPU export uses the approved retrieval settings, checks access and packages only permitted passages. Put `contexts.json` and `contexts.sha256` beside `answer_sample.csv` in inputs. Each source still gets its own output row when two sources share an answer.""")
+The CPU export uses the approved retrieval settings, checks access and packages only permitted passages. Put `contexts.json` and `contexts.sha256` beside `answer_sample.csv` in inputs. Expect 600 pairs and 4,200 rows. Check the actual call count and changed passage orders against the reference before starting generation. Each source still gets its own output row when two sources share an answer.""")
     code(f'''spec = {spec!r}
 version = "{sha(chr(10).join(modules).encode())}"
 ready = False

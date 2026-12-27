@@ -32,13 +32,31 @@ def draw(workload, quotas, seed):
     return result
 
 
+def expanded_sample(workload, cfg):
+    """Reproduce the original draw, then fill remaining quotas from unused questions."""
+    import pandas as pd
+
+    settings = cfg["answer_sampling"]
+    original = settings["original_quotas"]
+    first = draw(workload, original, cfg["seed"])
+    archive = cfg["paths"]["results_dir"] / "answer_sample_300.csv"
+    if first.to_csv(index=False, lineterminator="\n").encode() != archive.read_bytes():
+        raise ValueError("Original 300 assignments differ from the archived CSV")
+    remaining = workload[~workload.question_id.isin(first.question_id)]
+    extra = {level: {kind: count - original[level][kind] for kind, count in types.items()}
+             for level, types in settings["quotas"].items()}
+    second = draw(remaining, extra, cfg["seed"])
+    second["sample_id"] += len(first)
+    return pd.concat([first, second], ignore_index=True)
+
+
 def main():
     cfg = load_config()
     set_seed(cfg["seed"])
     if cfg["dataset"]["split"] != "test":
         raise ValueError("The answer sample requires the test workload")
     workload = load_organization(cfg)["workload"]
-    sample = draw(workload, cfg["answer_sampling"]["quotas"], cfg["seed"])
+    sample = expanded_sample(workload, cfg)
     target = cfg["paths"]["results_dir"] / "answer_sample.csv"
     content = sample.to_csv(index=False, lineterminator="\n")
     if target.exists():
