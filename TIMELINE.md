@@ -58,10 +58,10 @@ Status values: Not started / In progress / Done / Skipped.
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
 | 6 | Implement the three strategies | Done | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering done Dec 23 (`src/in_search.py`, `tests/test_in_search.py`). |
 | 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). Still to do: time all three strategies in one session. |
-| 8 | Checkpoint: review retrieval results | Not started | Hard stop before generation (phase 4). |
+| 8 | Checkpoint: review retrieval results | In review | See [PR #11](https://github.com/atharvashahane28/access-control-rag/pull/11) for the six settings. The saved test artifacts are required for generation. |
 | 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
 | 10 | Generate answers | In progress | Fixed sample and generation notebook prepared. Full run awaits Step 8. |
-| 11 | Judge the answers | In progress | Mistral NeMo pilot complete. [Review](results/judge_pilot_review.md) found four validation errors and abstention scoring issues. [V2 comparison](results/judge_v2_review.md) complete. Phi-4 selected. [Human calibration](results/judge_human_calibration.md) prepared. Qwen generation complete. Use the _50 forms for independent labels. |
+| 11 | Judge the answers | In progress | Mistral NeMo pilot complete. [Review](results/judge_pilot_review.md) found four validation errors and abstention scoring issues. [V2 comparison](results/judge_v2_review.md) complete. Phi-4 selected. [Human calibration](results/judge_human_calibration.md) prepared. Qwen generation complete. Both independent exports verified. Phi-4 scoring pending. |
 | 12 | Run the analyses | Not started | |
 | 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |

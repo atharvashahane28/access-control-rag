@@ -78,7 +78,7 @@ The CPU setup intentionally validates through tests and audits. `src.hello` and 
 
 ## 4. Resume work
 
-**Human calibration** needs only the [offline review forms](README.md#current-task-for-both-reviewers). The coordinator uses the [notebook guide](notebooks/README.md) to score completed submissions. No checkpoint is needed for manual review.
+**Human calibration** needs only the [offline review forms](README.md#independent-review-procedure). The coordinator uses the [notebook guide](notebooks/README.md) to score completed submissions. No checkpoint is needed for manual review.
 
 **Next milestone: time all three strategies in one session.** Their separate experiments are done. Reuse the existing permissions, development/test workloads, exact references, and timing samples. Tune on development only; retain the frozen post-filtering configuration (`k'=500`, `efSearch=512`).
 
