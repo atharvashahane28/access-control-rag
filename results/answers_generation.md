@@ -2,7 +2,7 @@
 
 ## Before using a GPU
 
-The Drive folder `CSC2508 - Access Control RAG/10 - Answer generation/600 pairs` holds the self-contained Colab notebook, an inputs folder, a scripts snapshot and a runs folder. The original 300-pair notebook and inputs remain in the parent folder. Use only the notebook and inputs under the new subfolder for the expanded sample. Use the repository for local exports.
+The Drive folder `CSC2508 - Access Control RAG/10 - Answer generation/600 pairs` holds the self-contained Colab notebook, an inputs folder, a scripts snapshot and a runs folder. The original 300-pair CSV remains in the parent Step 10 inputs folder. The earlier notebook and scripts are in the project archive. Use only the notebook and inputs under the new subfolder for the expanded sample. Use the repository for local exports.
 
 1. Complete the joint Step 8 review and obtain `results/operating_points.json` and its six saved test arrays with their manifests. Keep the relative paths specified in the handoff. The December 15 checkpoint includes only the post-filtering strategy. Do not regenerate shared retrieval results.
 2. From the repository root run `python -m src.rag.export_full` in the pinned environment. It checks the sample against the seeded draw, verifies the exact reference and the test arrays, checks each passage against the user's permission mask, then writes `data/rag/full_600/contexts.json` and `contexts.sha256`. Both stay outside Git. If a handoff path or naming convention changes, review the contract with Track R before adjusting the exporter.
