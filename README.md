@@ -6,9 +6,9 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 ## Current checkpoint
 
-Post-filtering and per-role experiments are complete. Atharva is responsible for in-search filtering and the Step 8 retrieval handoff. Patricio has prepared the 300-pair sample and generation pipeline. The team selected Phi-4 for calibration after comparing it with Mistral NeMo. Full test generation and judging are pending.
+Atharva completed all three retrieval experiments and proposed six operating points in [PR #11](https://github.com/atharvashahane28/access-control-rag/pull/11). The 300-pair sample is fixed. Both reviewers submitted their ratings. Phi-4 calibration and full test generation are pending.
 
-### Current task for both reviewers
+### Independent review procedure
 
 Download your own HTML file using **Download raw file** on GitHub, then open it locally in a browser. No setup or GPU is required.
 
@@ -84,6 +84,7 @@ Completed stages refuse replacement without `--force`; `all` can reuse a validat
 | [Development benchmark](results/postfilter_dev.md) | Parameter selection, full sweep, tables, and plots |
 | [Test benchmark](results/postfilter_test.md) | Frozen-selection results and full descriptive sweep |
 | [Per-role test benchmark](results/per_role_test.md) | Accuracy, latency and memory of one index per role |
+| [In-search test benchmark](results/in_search_test.md) | Accuracy, latency and memory of filtering inside the search |
 | [Audit summary](results/postfilter_audit.json) | Independent checks of all saved outputs |
 | [Organization](results/organization_summary.md) | Roles, users, permissions, and workload counts |
 | [Permitted reference](results/permitted_reference.md) | Exact-search retrieval baseline |

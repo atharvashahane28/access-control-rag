@@ -111,3 +111,6 @@ calibration:
     low: {in_department: 8}
     medium: {in_department: 7, cross_department: 7, mixed: 7}
     high: {in_department: 7, cross_department: 7, mixed: 7}
+
+in_search:                # filtered search on the shared post-filtering index; nothing new is built
+  ef_search_values: [32, 128, 512]

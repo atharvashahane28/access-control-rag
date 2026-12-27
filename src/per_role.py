@@ -48,11 +48,11 @@ def build_role_index(passage_vectors, departments, role, settings, seed):
     return {"role_id": role["role_id"], "index": index, "rows": rows, "build_seconds": seconds}
 
 
-def configurations(cfg):
+def configurations(cfg, strategy="per_role"):
     """One configuration per efSearch value, the only setting that varies."""
-    efforts = sorted(set(cfg["per_role"]["ef_search_values"]))
+    efforts = sorted(set(cfg[strategy]["ef_search_values"]))
     if not efforts or any(not isinstance(v, int) or v < cfg["retrieval"]["k"] for v in efforts):
-        raise ValueError("Per-role efSearch values must be integers >= k")
+        raise ValueError(f"{strategy} efSearch values must be integers >= k")
     return [{"name": f"ef{ef}", "ef_search": ef} for ef in efforts]
 
 
@@ -100,6 +100,20 @@ def search_user(role_indexes, user, query, k, configuration):
     return merge_results([(rows[0], scores[0]) for rows, scores in results], k)
 
 
+def quality_record(pair, rows, reference_rows, passage_ids, allowed, relevant, k):
+    """Accuracy of one question-user pair, with the same columns as post-filtering."""
+    valid_rows = rows[rows >= 0]
+    if not allowed[valid_rows].all() or len(np.unique(valid_rows)) != len(valid_rows):
+        raise ValueError("Unauthorized or duplicate results")
+    wanted = {pid for pid, row in relevant[pair["question_id"]] if allowed[row]}
+    if len(wanted) != pair["n_relevant_permitted"]:
+        raise ValueError("Workload relevance counts no longer match permissions")
+    return {**pair, "exact_overlap": exact_overlap(rows, reference_rows[pair["workload_id"]]),
+            **relevance_metrics([passage_ids[r] for r in valid_rows], wanted, k),
+            "n_returned": len(valid_rows), "short_result": int(len(valid_rows) < k),
+            "empty_result": int(len(valid_rows) == 0), "unauthorized_results": 0}
+
+
 def evaluate_quality(role_results, question_ids, workload, reference_rows,
                      passage_ids, allowed_masks, users, relevant, k):
     """Measure accuracy on every question-user pair, with the same columns as post-filtering.
@@ -119,39 +133,27 @@ def evaluate_quality(role_results, question_ids, workload, reference_rows,
         rows, scores = merge_results(
             [(role_results[role_id][0][question], role_results[role_id][1][question])
              for role_id in user_roles[pair["user_id"]]], k)
-        valid_rows = rows[rows >= 0]
-        if not allowed[valid_rows].all():
-            raise ValueError("Unauthorized per-role results")
-        wanted = {pid for pid, row in relevant[pair["question_id"]] if allowed[row]}
-        if len(wanted) != pair["n_relevant_permitted"]:
-            raise ValueError("Workload relevance counts no longer match permissions")
         all_rows[wid], all_scores[wid] = rows, scores
-        records.append({**pair, "exact_overlap": exact_overlap(rows, reference_rows[wid]),
-                        **relevance_metrics([passage_ids[r] for r in valid_rows], wanted, k),
-                        "n_returned": len(valid_rows), "short_result": int(len(valid_rows) < k),
-                        "empty_result": int(len(valid_rows) == 0), "unauthorized_results": 0})
+        records.append(quality_record(pair, rows, reference_rows, passage_ids, allowed, relevant, k))
     return all_rows, all_scores, pd.DataFrame(records)
 
 
-def measure_requests(role_indexes, question_vectors, question_ids, sample, allowed_masks,
-                     users, settings, seed, k, configuration):
+def time_requests(search_for, question_vectors, question_ids, sample, allowed_masks, settings, seed):
     """Time single requests in the same order and with the same repeats as post-filtering.
 
-    Every request searches all of the user's role indexes again and merges them.
-    Distance computations are summed over those roles in a separate untimed pass.
-    The caller limits the CPU threads.
+    `search_for(user_id)` prepares a user (untimed) and returns the function that is
+    timed: question vector in, (rows, scores) out. Distance computations are counted
+    in a separate untimed pass. The caller limits the CPU threads.
     """
     query_rows = {qid: row for row, qid in enumerate(question_ids)}
-    user_map = {user["user_id"]: user for user in users}
     pairs = {int(pair["workload_id"]): pair for pair in sample.to_dict("records")}
     warmups, repeats = settings["timing_warmups"], settings["timing_repetitions"]
     records = []
     for user_id, phases in timing_schedule(sample, seed, warmups + repeats):
-        user, allowed = user_map[user_id], allowed_masks[user_id]
+        search, allowed = search_for(user_id), allowed_masks[user_id]
 
         def request(wid):
-            query = question_vectors[query_rows[pairs[wid]["question_id"]]]
-            return search_user(role_indexes, user, query, k, configuration)
+            return search(question_vectors[query_rows[pairs[wid]["question_id"]]])
 
         for phase, ordered_ids in enumerate(phases):
             for wid in map(int, ordered_ids):
@@ -175,8 +177,19 @@ def measure_requests(role_indexes, question_vectors, question_ids, sample, allow
     return pd.DataFrame(records).sort_values(["workload_id", "repeat"])
 
 
-def benchmark_dir(cfg):
-    return cfg["paths"]["data_dir"] / "benchmarks" / "per_role" / cfg["embedding"]["model"].split("/")[-1]
+def measure_requests(role_indexes, question_vectors, question_ids, sample, allowed_masks,
+                     users, settings, seed, k, configuration):
+    """Time per-role requests: each one searches all of the user's role indexes and merges them."""
+    user_map = {user["user_id"]: user for user in users}
+
+    def search_for(user_id):
+        return lambda query: search_user(role_indexes, user_map[user_id], query, k, configuration)
+
+    return time_requests(search_for, question_vectors, question_ids, sample, allowed_masks, settings, seed)
+
+
+def benchmark_dir(cfg, strategy="per_role"):
+    return cfg["paths"]["data_dir"] / "benchmarks" / strategy / cfg["embedding"]["model"].split("/")[-1]
 
 
 def index_signature(cfg):
@@ -244,22 +257,26 @@ def select_configuration(summaries, target):
             "development_p50_ms": winner["p50_ms"]}
 
 
-def stage_inputs(cfg, split, base):
-    root = benchmark_dir(cfg)
-    inputs = {"base": base, "per_role": cfg["per_role"], "split": split,
-              "indexes_meta_sha256": file_hash(root / "indexes" / "meta.json"),
+def stage_inputs(cfg, split, base, strategy="per_role"):
+    """Everything one split's results depend on, including the index the strategy searches."""
+    root = benchmark_dir(cfg, strategy)
+    if strategy == "per_role":
+        index = {"indexes_meta_sha256": file_hash(root / "indexes" / "meta.json")}
+    else:
+        index = {"shared_meta_sha256": file_hash(postfilter_dir(cfg) / "shared" / "meta.json")}
+    inputs = {"base": base, strategy: cfg[strategy], "split": split, **index,
               "prepared_meta_sha256": file_hash(postfilter_dir(cfg) / "prepared" / "meta.json")}
     if split == "test":
         inputs["selection_sha256"] = file_hash(root / "selection.json")
     return inputs
 
 
-def require_selection(cfg, base):
+def require_selection(cfg, base, strategy="per_role"):
     """Refuse to touch test unless the frozen setting still matches the development results."""
-    root = benchmark_dir(cfg)
+    root = benchmark_dir(cfg, strategy)
     if not (root / "selection.json").exists():
         raise ValueError("Test needs a frozen development selection; run --stage dev first")
-    checked_manifest(root / "dev", stage_inputs(cfg, "dev", base))
+    checked_manifest(root / "dev", stage_inputs(cfg, "dev", base, strategy))
     selection = read_json(root / "selection.json")
     choice = select_configuration(read_json(root / "dev" / "summaries.json"),
                                   cfg["postfilter"]["overlap_target"])
@@ -268,36 +285,30 @@ def require_selection(cfg, base):
         raise ValueError("Frozen selection does not match the development results")
 
 
-def sweep(cfg, split, force=False):
-    """Measure accuracy and speed for every setting on one split."""
-    root = benchmark_dir(cfg)
+def run_split(cfg, split, strategy, prepare, force=False):
+    """Measure accuracy and speed for every setting of a strategy on one split.
+
+    `prepare(context, base)` loads the strategy's index and returns a function that
+    measures one setting: configuration in, (rows, scores, metrics, timings) out.
+    """
+    root = benchmark_dir(cfg, strategy)
     folder = root / split
     writable(folder, force)
-    if not (root / "indexes" / "meta.json").exists():
-        raise ValueError("No saved role indexes; run --stage build first")
     base = postfilter_signature(cfg)
     if split == "test":
-        require_selection(cfg, base)
-    inputs = stage_inputs(cfg, split, base)
+        require_selection(cfg, base, strategy)
+    inputs = stage_inputs(cfg, split, base, strategy)
     context = load_context(cfg, split, base)
-    users, k = context["org"]["users"], cfg["retrieval"]["k"]
-    role_indexes = load_role_indexes(cfg, context["org"])
+    measure = prepare(context, base)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "meta.json").unlink(missing_ok=True)
     if split == "dev":
         (root / "selection.json").unlink(missing_ok=True)
     summaries, names = [], ["summaries.json"]
     with single_thread(cfg):
-        for configuration in configurations(cfg):
+        for configuration in configurations(cfg, strategy):
             print(f"{split}: {configuration['name']} accuracy and timing...", flush=True)
-            role_results = {role_id: search_role(built, context["vectors"], k, configuration)
-                            for role_id, built in role_indexes.items()}
-            rows, scores, metrics = evaluate_quality(
-                role_results, context["ids"], context["workload"], context["reference_rows"],
-                context["emb"]["passage_ids"], context["masks"], users, context["relevant"], k)
-            timings = measure_requests(
-                role_indexes, context["vectors"], context["ids"], context["sample"], context["masks"],
-                users, cfg["postfilter"], cfg["seed"], k, configuration)
+            rows, scores, metrics, timings = measure(configuration)
             summary = summarize(metrics, timings, configuration)
             target = folder / configuration["name"]
             target.mkdir(exist_ok=True)
@@ -310,7 +321,7 @@ def sweep(cfg, split, force=False):
             print(f"  minimum level overlap={summary['minimum_level_overlap']:.4f}; "
                   f"p50={summary['p50_ms']:.3f}ms; unauthorized=0", flush=True)
     assert_protected(cfg, base["protected_hashes"])
-    if stage_inputs(cfg, split, base) != inputs:
+    if stage_inputs(cfg, split, base, strategy) != inputs:
         raise ValueError("Benchmark inputs changed during the run")
     write_json(folder / "summaries.json", summaries)
     manifest(folder, inputs, names, n_pairs=len(context["workload"]), n_timed_pairs=len(context["sample"]),
@@ -320,6 +331,30 @@ def sweep(cfg, split, force=False):
         write_json(root / "selection.json",
                    {**choice, "development_meta_sha256": file_hash(folder / "meta.json")})
         print(f"Frozen setting: {choice['configuration']['name']}; target met={choice['target_met']}", flush=True)
+
+
+def sweep(cfg, split, force=False):
+    """Run the per-role experiment on one split."""
+    if not (benchmark_dir(cfg) / "indexes" / "meta.json").exists():
+        raise ValueError("No saved role indexes; run --stage build first")
+
+    def prepare(context, base):
+        users, k = context["org"]["users"], cfg["retrieval"]["k"]
+        role_indexes = load_role_indexes(cfg, context["org"])
+
+        def measure(configuration):
+            role_results = {role_id: search_role(built, context["vectors"], k, configuration)
+                            for role_id, built in role_indexes.items()}
+            quality = evaluate_quality(
+                role_results, context["ids"], context["workload"], context["reference_rows"],
+                context["emb"]["passage_ids"], context["masks"], users, context["relevant"], k)
+            timings = measure_requests(
+                role_indexes, context["vectors"], context["ids"], context["sample"], context["masks"],
+                users, cfg["postfilter"], cfg["seed"], k, configuration)
+            return *quality, timings
+        return measure
+
+    run_split(cfg, split, "per_role", prepare, force)
 
 
 def process_memory():
@@ -367,7 +402,7 @@ def measure_memory(cfg, force=False):
               f"{result['serialized_bytes'] / 2**20:.1f} MiB on disk", flush=True)
 
 
-def plot_overlap_latency(cfg, table, selected_name, split):
+def plot_overlap_latency(cfg, table, selected_name, split, strategy="per_role", title="Per-role indexes"):
     """One panel per access level; each point is one efSearch value."""
     os.environ.setdefault("MPLCONFIGDIR", str(cfg["paths"]["data_dir"] / "matplotlib-cache"))
     import matplotlib
@@ -399,16 +434,16 @@ def plot_overlap_latency(cfg, table, selected_name, split):
     axes[0].set_ylabel("Exact permitted top-5 overlap")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False)
-    fig.suptitle(f"Per-role indexes ({split}): overlap with exact search versus latency", fontsize=12)
+    fig.suptitle(f"{title} ({split}): overlap with exact search versus latency", fontsize=12)
     fig.text(.5, .905, "Labels show efSearch (search effort).", ha="center", fontsize=9)
     fig.subplots_adjust(left=.065, right=.985, bottom=.23, top=.82, wspace=.1)
-    fig.savefig(cfg["paths"]["results_dir"] / f"per_role_{split}_overlap_latency.png", dpi=180)
+    fig.savefig(cfg["paths"]["results_dir"] / f"{strategy}_{split}_overlap_latency.png", dpi=180)
     plt.close(fig)
 
 
-def write_report(cfg, split, selection, memory, indexes):
+def write_report(cfg, split, selection, strategy, title, description, memory_lines):
     """Write the tables, plot and Markdown report of one finished split."""
-    folder, output = benchmark_dir(cfg) / split, cfg["paths"]["results_dir"]
+    folder, output = benchmark_dir(cfg, strategy) / split, cfg["paths"]["results_dir"]
     output.mkdir(parents=True, exist_ok=True)
     summaries = read_json(folder / "summaries.json")
     by_level, by_category = [], []
@@ -419,15 +454,11 @@ def write_report(cfg, split, selection, memory, indexes):
         by_level.extend(aggregate(metrics, timings, setting, ["access_level"]))
         by_category.extend(aggregate(metrics, timings, setting, ["access_level", "question_type"]))
     levels, categories = pd.DataFrame(by_level), pd.DataFrame(by_category)
-    levels.to_csv(output / f"per_role_{split}_summary.csv", index=False)
-    categories.to_csv(output / f"per_role_{split}_categories.csv", index=False)
+    levels.to_csv(output / f"{strategy}_{split}_summary.csv", index=False)
+    categories.to_csv(output / f"{strategy}_{split}_categories.csv", index=False)
     name = selection["configuration"]["name"]
     chosen = next(summary for summary in summaries if summary["name"] == name)
-    mib = 2 ** 20
-    lines = [f"# Per-role indexes: {split}", "",
-             "One HNSW index per role, holding only that role's passages. A request searches every role "
-             "the user holds, merges the results, removes duplicates and keeps the best "
-             f"{cfg['retrieval']['k']}.", "",
+    lines = [f"# {title}: {split}", "", description, "",
              f"Setting chosen on the development questions: **{name}**, the fastest with at least "
              f"{selection['target']:.2f} exact overlap at every access level (target met: "
              f"**{selection['target_met']}**). Test results were not used to choose it.", "",
@@ -454,14 +485,7 @@ def write_report(cfg, split, selection, memory, indexes):
     for s in categories[categories["name"] == name].itertuples():
         lines.append(f"| {s.access_level} | {s.question_type} | {s.n_pairs:,} | {s.exact_overlap:.4f} | "
                      f"{s.relevance_recall:.4f} | {s.short_rate:.1%} | {s.empty_rate:.1%} | {s.p50_ms:.3f} |")
-    lines += ["", "## Memory", "",
-              "| Indexes | Stored passages | RAM (MiB) | File size (MiB) |", "|---|---:|---:|---:|"]
-    for label, key in (("One shared index", "shared_index"), (f"{len(indexes['roles'])} role indexes", "role_indexes")):
-        m = memory[key]
-        lines.append(f"| {label} | {m['n_passages']:,} | {m['ram_bytes'] / mib:.1f} | {m['serialized_bytes'] / mib:.1f} |")
-    lines += ["", f"Role indexes use {memory['role_indexes']['ram_bytes'] / memory['shared_index']['ram_bytes']:.1f} "
-              "times the RAM of the shared index, because passages are stored once for every role that may see them. "
-              f"Building them took {indexes['total_build_seconds']:.1f} s in total.", "",
+    lines += ["", "## Memory", "", *memory_lines, "",
               "## How to read this", "",
               "- **Exact overlap** is the share of the exact permitted top 5 that was found. **Relevance recall** is the "
               "share of permitted FiQA relevance labels that was found. They measure different things.",
@@ -469,28 +493,55 @@ def write_report(cfg, split, selection, memory, indexes):
               f"{cfg['postfilter']['timing_warmups']} warm-up and {cfg['postfilter']['timing_repetitions']} repeats. "
               "Timings from different machines must not be compared directly.",
               "- Pairs share users and questions, so they are not independent.", "",
-              f"![Overlap versus latency](per_role_{split}_overlap_latency.png)", "",
-              f"Full tables: `per_role_{split}_summary.csv` and `per_role_{split}_categories.csv`.", ""]
-    plot_overlap_latency(cfg, levels, name, split)
-    (output / f"per_role_{split}.md").write_text("\n".join(lines), encoding="utf-8")
+              f"![Overlap versus latency]({strategy}_{split}_overlap_latency.png)", "",
+              f"Full tables: `{strategy}_{split}_summary.csv` and `{strategy}_{split}_categories.csv`.", ""]
+    plot_overlap_latency(cfg, levels, name, split, strategy, title)
+    (output / f"{strategy}_{split}.md").write_text("\n".join(lines), encoding="utf-8")
 
 
-def report(cfg):
-    """Rewrite the reports from saved outputs, for dev and (once finished) test."""
-    root, base = benchmark_dir(cfg), postfilter_signature(cfg)
-    indexes = checked_manifest(root / "indexes", index_signature(cfg))
-    memory = checked_manifest(root / "memory", {
+def memory_row(label, memory):
+    mib = 2 ** 20
+    return (f"| {label} | {memory['n_passages']:,} | {memory['ram_bytes'] / mib:.1f} | "
+            f"{memory['serialized_bytes'] / mib:.1f} |")
+
+
+def saved_memory(cfg):
+    """Load the finished RAM measurement of the shared index and the role indexes."""
+    return checked_manifest(benchmark_dir(cfg) / "memory", {
         "shared_meta_sha256": file_hash(postfilter_dir(cfg) / "shared" / "meta.json"),
-        "indexes_meta_sha256": file_hash(root / "indexes" / "meta.json")})
-    require_selection(cfg, base)
+        "indexes_meta_sha256": file_hash(benchmark_dir(cfg) / "indexes" / "meta.json")})
+
+
+def report_splits(cfg, strategy, title, description, memory_lines):
+    """Rewrite a strategy's reports from saved outputs, for dev and (once finished) test."""
+    root, base = benchmark_dir(cfg, strategy), postfilter_signature(cfg)
+    require_selection(cfg, base, strategy)
     selection = read_json(root / "selection.json")
     for split in ("dev", "test"):
         if split == "test" and not (root / "test" / "meta.json").exists():
             print("test: not finished yet, no report written", flush=True)
             continue
-        checked_manifest(root / split, stage_inputs(cfg, split, base))
-        write_report(cfg, split, selection, memory, indexes)
-        print(f"Wrote results/per_role_{split}.md", flush=True)
+        checked_manifest(root / split, stage_inputs(cfg, split, base, strategy))
+        write_report(cfg, split, selection, strategy, title, description, memory_lines)
+        print(f"Wrote results/{strategy}_{split}.md", flush=True)
+
+
+def report(cfg):
+    """Write the per-role reports."""
+    indexes = checked_manifest(benchmark_dir(cfg) / "indexes", index_signature(cfg))
+    memory = saved_memory(cfg)
+    ratio = memory["role_indexes"]["ram_bytes"] / memory["shared_index"]["ram_bytes"]
+    report_splits(
+        cfg, "per_role", "Per-role indexes",
+        "One HNSW index per role, holding only that role's passages. A request searches every role "
+        "the user holds, merges the results, removes duplicates and keeps the best "
+        f"{cfg['retrieval']['k']}.",
+        ["| Indexes | Stored passages | RAM (MiB) | File size (MiB) |", "|---|---:|---:|---:|",
+         memory_row("One shared index", memory["shared_index"]),
+         memory_row(f"{len(indexes['roles'])} role indexes", memory["role_indexes"]), "",
+         f"Role indexes use {ratio:.1f} times the RAM of the shared index, because passages are stored "
+         "once for every role that may see them. "
+         f"Building them took {indexes['total_build_seconds']:.1f} s in total."])
 
 
 def main():
