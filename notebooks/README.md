@@ -15,7 +15,7 @@
 | [11 judge pilot](11_judge_pilot.ipynb) | Reproduce the original Mistral baseline with rubric 1 | Restore the nine saved JSON records in `data/rag/pilot/verified/`, then run `python -m src.rag.export_judge` |
 | [11 v2 comparison](11_v2_judge_comparison.ipynb) | Mistral and Phi-4 on matched prompts | Uses the original Drive answers and judge evidence, plus the [v2 rubric](../results/judge_rubric_v2.md) and [controls](../results/judge_controls.json) |
 
-The development notebooks preserve each run's model and rubric version. The first judge pilot is historical. Use Phi-4 with v2 rules for current calibration. The December 15 retrieval checkpoint predates the private generation runs.
+The development notebooks preserve each run's model and rubric version. The first judge pilot is historical. The [2.1 retest](11_calibration_retest_21.ipynb) rescored correctness only. The private three-reference report is supplementary. Step 11.4 uses the frozen 2.1 policy. The December 15 retrieval checkpoint predates the private generation runs.
 
 ## Maintenance
 

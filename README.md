@@ -6,19 +6,13 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 ## Current checkpoint
 
-Atharva completed all three retrieval experiments and proposed six operating points in [PR #11](https://github.com/atharvashahane28/access-control-rag/pull/11). The [600-pair sample](results/answers_sampling.md) retains the first 300 assignments unchanged. Both reviewers submitted their ratings. The [full judging pipeline](results/judge_full.md) is ready for CPU checks. The full test results have not yet been verified.
+The [six operating points](results/operating_points.json) and [600-pair sample](results/answers_sampling.md) give 4,200 contexts and 1,077 distinct Qwen calls. [Calibration](results/judge_human_calibration.md) is complete. [Full judging](results/judge_full.md) uses Phi-4 rubric 2.1 with scoring disabled by default. Test scores are pending.
 
 The [Step 12 analysis guide](results/answers_analysis.md) explains how to preview the offline dashboard with simulated data and load verified scores later. **Simulation is for pipeline testing only.** The repository includes the code and frozen assignments. Generated demo tables and private test scores stay outside Git.
 
-### Independent review procedure
+### Evaluation policy
 
-Download your own HTML file using **Download raw file** on GitHub, then open it locally in a browser. No setup or GPU is required.
-
-- [Atharva's form](calibration/Atharva_50.html)
-- [Patricio's form](calibration/Patricio_50.html)
-- [Scoring instructions](results/judge_human_calibration.md)
-
-Make 25 correctness and 25 agreement decisions independently. Return the final JSON privately. Keep ratings out of Git and PR comments.
+Report answer agreement with the exact-context answer as the primary automated quality measure. Correctness is exploratory. Both answers can agree and still be wrong. The [review forms](calibration/) are retained for reproducibility. Keep individual ratings and generated test outputs private.
 
 See the [notebook guide](notebooks/README.md), [sampling method](results/answers_sampling.md), [judge comparison](results/judge_v2_review.md) and [full generation instructions](results/answers_generation.md).
 

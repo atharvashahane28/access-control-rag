@@ -2,6 +2,10 @@
 
 Run on CPU from the repository root with the pinned environment. No Colab runtime, model weights or API calls are needed. Use a new output folder for each run. Outputs are private by default when written under data/.
 
+## Interpretation after calibration
+
+Use primary-order answer agreement for the main automated quality comparison. Treat correctness loss and any cost conclusions based on it as exploratory. Report missingness and order effects. See the [development calibration](judge_human_calibration.md).
+
 ## Drive layout
 
 Inside Step 12, keep the code snapshot in **Step 12 scripts**. Download and extract the ZIP in **SIMULATED - demo only** to open the offline dashboard. Keep the extracted files together. Only place reviewed reports from verified Step 11.4 scores in **TEST - verified results only**. Never copy the demonstration into a test run. The example margin belongs to the demonstration.

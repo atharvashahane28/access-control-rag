@@ -6,6 +6,7 @@ from pathlib import Path
 from src.config import REPO_ROOT, load_config
 from src.rag.build_notebook import build as generation_notebook
 from src.rag.judge_v2 import sha
+from src.rag.retest import RULE_21
 
 
 def build(cfg, gold_hash):
@@ -15,11 +16,16 @@ def build(cfg, gold_hash):
     header = next("".join(c["source"]) for c in step10["cells"] if c["source"][0].startswith("spec = "))
     spec, generator_version = [ast.literal_eval(stmt.value) for stmt in ast.parse(header).body[:2]]
     base, v = cfg["judge"], cfg["judge_v2"]
+    policy = cfg["full_judge"]
     phi = dict(model=v["challenger"], revision=v["revision"], seed=cfg["seed"],
-               min_free_gib=v["min_free_gib"], max_new_tokens=base["max_new_tokens"],
-               max_prompt_tokens=base["max_prompt_tokens"], rubric=v["rubric_version"],
+               min_free_gib=v["min_free_gib"], max_new_tokens=policy["max_new_tokens"],
+               max_prompt_tokens=base["max_prompt_tokens"], rubric=policy["rubric_version"],
                transformers=v["transformers"], accelerate=v["accelerate"])
     rubric = (REPO_ROOT / "results/judge_rubric_v2.md").read_text(encoding="utf8")
+    before, rest = rubric.split("\n## correctness\n")
+    other = rest.split("\n## grounding\n")[1].split("\n## Reporting")[0]
+    rubric = "# Phi-4 rubric 2.1\n## sufficiency\n" + before.split("\n## sufficiency\n")[1]
+    rubric += "\n## correctness\n" + RULE_21 + "\n\n## grounding\n" + other
     cells = []
 
     def add(kind, text):
@@ -28,7 +34,8 @@ def build(cfg, gold_hash):
             cell.update(outputs=[], execution_count=None)
         cells.append(cell)
 
-    add("markdown", """# Step 11.4 · Phi-4 judging for 600 pairs
+    add("markdown", """# Step 11.4 · Phi-4 rubric 2.1 for 600 pairs
+Answer agreement is the primary automated outcome. Treat correctness as exploratory. Only correctness gets a format retry. Evidence conflicts are flagged for review.
 **CPU checks only by default.** Keep both switches off until the human calibration has been reviewed and Step 10 is complete. This notebook reads the 600-pair run directly. It never regenerates Qwen answers.
 
 ## 1 · Verify the sample and permitted FiQA evidence
@@ -43,11 +50,16 @@ CALIBRATION_REVIEWED = False
 RUN_JUDGE = False
 batch = None''')
     modules = []
-    for name in ("validation", "generation", "judge_v2", "full_judge"):
+    for name in ("validation", "generation", "judge_v2", "retest", "full_judge"):
         source = Path(__file__).with_name(name + ".py").read_text(encoding="utf8")
         source = "".join(line for line in source.splitlines(True) if not line.startswith("from ."))
         if name == "generation":
             source = source.replace("factory=load_generator", "factory=None")
+        if name == "retest":
+            # Bind to the code fingerprint from the completed development retest.
+            digest = sha("\n".join(source.splitlines()).encode())
+            if digest != "4e7559f6cfd8d6bddaf2d6a9f79d776555a13ab69bbebae6949fde4123afc43b":
+                raise ValueError("Policy differs from the calibrated 2.1 source")
         modules.append(source)
         add("code", source)
     version = sha(json.dumps([modules, spec, generator_version, gold_hash, rubric, phi]).encode())
@@ -63,7 +75,7 @@ Run after Step 10 finishes and Drive syncs. Missing contexts or checkpoints stop
     add("code", '''batch = None
 batch = plan(generation, spec, generator_version, records, rubric)''')
     add("markdown", """## 3 · Optional GPU scoring
-Only after reviewing the 50-case calibration and approving the v2 rubric, use a fresh BF16 GPU with at least 34 GiB free. Set both switches in section 1 to True and rerun sections 1–3. Use one writer. If installation restarts Colab, repeat the checks. Resume with the same notebook and unchanged inputs.""")
+After reviewing calibration and the distinct task count, use a fresh BF16 GPU with at least 34 GiB free. Budget up to one extra call per correctness task. Set both switches in section 1 to True and rerun sections 1–3. Use one writer. If installation restarts Colab, repeat the checks. Resume with the same notebook and unchanged inputs.""")
     add("code", f'''if batch is not None and CALIBRATION_REVIEWED and RUN_JUDGE:
     import subprocess, sys
     subprocess.run([sys.executable, "-m", "pip", "install", "-q",

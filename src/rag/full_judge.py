@@ -6,7 +6,8 @@ from collections import Counter
 from pathlib import Path
 
 from .generation import execute, read_inputs
-from .judge_v2 import evaluate, pack, prepare, run, save, sha, verified
+from .judge_v2 import load_model, pack, parse, prepare, request, save, sha, verified
+from .retest import RULE_21, correctness_attempt, evaluate_retest
 from .validation import validate_answer
 
 
@@ -70,11 +71,67 @@ def plan(generation, spec, generator_version, records, rubric):
                 generation_manifest=sha((folder / "meta.json").read_bytes()))
 
 
+def full_calls(jobs, cfg, destination, identity, *, review, factory=load_model):
+    if (cfg["rubric"], cfg["max_new_tokens"]) != ("2.1", 384):
+        raise ValueError("Expected frozen rubric 2.1 and 384 output tokens")
+    if any(j["rule"] != RULE_21 for j in jobs if j["metric"] == "correctness"):
+        raise ValueError("Wrong correctness rubric")
+    key = sha(pack([identity, jobs, cfg]))
+    folder = Path(destination) / key
+    if not review:
+        folder.mkdir(parents=True, exist_ok=True)
+    rows, infer = [], None
+    for i, job in enumerate(jobs):
+        path = folder / f"{i}.json"
+        token = sha(pack([key, i, job]))
+        if not review and not path.exists():
+            if infer is None:
+                infer = factory(cfg)
+            attempts = (correctness_attempt(job, infer)["attempts"]
+                        if job["metric"] == "correctness" else [infer(request(job))])
+            save(path, pack(dict(identity=token, attempts=attempts, checksum=sha(pack(attempts)))))
+        stored = json.loads(path.read_bytes())
+        attempts = stored["attempts"]
+        if stored["identity"] != token or stored["checksum"] != sha(pack(attempts)):
+            raise ValueError(f"Bad checkpoint {path}")
+        if job["metric"] == "correctness":
+            # Replay validation only. Never regenerate a missing attempt on review.
+            replay = iter(attempts)
+            try:
+                item = correctness_attempt(job, lambda _: next(replay))
+            except StopIteration as exc:
+                raise ValueError(f"Incomplete checkpoint {path}") from exc
+            if len(item["attempts"]) != len(attempts):
+                raise ValueError(f"Unexpected retry {path}")
+            result, error = item["result"], item["error"]
+        else:
+            response, = attempts
+            try:
+                if response["truncated"]:
+                    raise ValueError("Truncated")
+                result, error = parse(response["raw"], job), None
+            except ValueError as exc:
+                result, error = None, str(exc)
+        rows.append(dict(index=i, metric=job["metric"], result=result, error=error,
+                         response=attempts[-1], attempts=attempts))
+        if not review and (error or (i+1) % 10 == 0):
+            print(i+1, "/", len(jobs), job["metric"], error or "ok", flush=True)
+    table = b"".join(pack(row)+b"\n" for row in rows)
+    meta = pack(dict(model=cfg, version=identity, jobs=sha(pack(jobs)), rows=len(rows),
+                     table=sha(table), correctness_rule=sha(RULE_21.encode())))
+    for name, data in (("judgments.jsonl", table), ("meta.json", meta)):
+        if review:
+            verified(folder / name, sha(data))
+        else:
+            save(folder / name, data)
+    return folder, rows
+
+
 def grade(batch, destination, phi, version, *, review=False, **options):
     # Tie resumable checkpoints to the exact generation run, inputs, code and policy.
     identity = sha(pack([version, batch["generation_manifest"], batch["links"]]))
-    folder, rows = run(batch["jobs"], phi, destination, identity, review=review, **options)
-    results = evaluate(batch["cases"], batch["links"], rows)
+    folder, rows = full_calls(batch["jobs"], phi, destination, identity, review=review, **options)
+    results = evaluate_retest(batch["cases"], batch["links"], rows)
     scores, flat = [], []
     for meta, result in zip(batch["metadata"], results, strict=True):
         idx = batch["links"][result["name"]]
@@ -94,7 +151,10 @@ def grade(batch, destination, phi, version, *, review=False, **options):
     outputs = {"scores.jsonl": b"".join(pack(r) + b"\n" for r in scores),
                "scores.csv": stream.getvalue().encode()}
     summary = dict(version=version, generation_manifest=batch["generation_manifest"],
-                   rows=len(scores), calls=len(rows), invalid_calls=sum(bool(r["error"]) for r in rows),
+                   rows=len(scores), rubric=phi["rubric"], tasks=len(rows),
+                   calls=sum(len(r["attempts"]) for r in rows),
+                   retries=sum(len(r["attempts"])-1 for r in rows),
+                   invalid_calls=sum(bool(r["error"]) for r in rows),
                    by_source=dict(Counter(r["source"] for r in scores)),
                    order_flags=sum("check order" in r["notes"] for r in scores),
                    files={n: sha(data) for n, data in outputs.items()},

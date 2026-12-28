@@ -41,20 +41,24 @@ class FullJudgeTests(unittest.TestCase):
             (gen / "inputs/answer_sample.csv").write_bytes(sample)
             env = dict(root=root, generation=gen)
             exec(cells[0][cells[0].index("CALIBRATION_REVIEWED"):], env)
-            for code in cells[1:6]:
+            for code in cells[1:7]:
                 exec(code, env)
             with self.assertRaises(FileNotFoundError):
-                exec(cells[6], env)
+                exec(cells[7], env)
             (gen / "inputs/contexts.json").write_bytes(encode(bundle))
             (gen / "inputs/contexts.sha256").write_text(sha(encode(bundle)))
             with self.assertRaises(FileNotFoundError):
-                exec(cells[6], env)
+                exec(cells[7], env)
             self.assertFalse((gen / "runs").exists())
             execute(bundle, gen / "runs", env["generator_version"], factory=mock_model)
-            for code in cells[6:]:
+            for code in cells[7:]:
                 exec(code, env)
             self.assertFalse((root / "runs").exists())
+            self.assertEqual(env["phi"]["rubric"], "2.1")
+            self.assertEqual(env["phi"]["max_new_tokens"], 384)
             batch = env["batch"]
+            self.assertTrue(all(j["rule"] == env["RULE_21"] for j in batch["jobs"]
+                                if j["metric"] == "correctness"))
             self.assertEqual(len(batch["cases"]), 4200)
             self.assertLess(len(batch["jobs"]), 4200 * 3)
             for job in batch["jobs"]:
@@ -83,7 +87,11 @@ class FullJudgeTests(unittest.TestCase):
             with self.assertRaises(StopIteration):
                 env["grade"](*args, factory=lambda cfg: lambda prompt: next(answers))
             folder, scores = env["grade"](*args, factory=lambda cfg: infer)
+            manifest = json.loads((folder / "scores_meta.json").read_bytes())
+            self.assertEqual(manifest["retries"], sum(j["metric"] == "correctness" for j in batch["jobs"]))
+            self.assertEqual(manifest["calls"], manifest["tasks"] + manifest["retries"])
             self.assertEqual(scores[0]["raw"]["correctness"], "ERROR")
+            self.assertEqual(scores[0]["adjusted"]["correctness"], "ERROR")
             self.assertNotIn("agreement", scores[0]["raw"])
             self.assertEqual(scores[1]["adjusted"]["agreement"], 2)
             self.assertEqual(len(list(csv.DictReader(io.StringIO((folder / "scores.csv").read_text())))), 7)

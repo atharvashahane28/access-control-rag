@@ -109,6 +109,10 @@ judge_v2:
   transformers: "4.57.3"
   accelerate: "1.12.0"
 
+full_judge:
+  rubric_version: "2.1"
+  max_new_tokens: 384
+
 calibration:
   dev_setting: c5_ef128
   quotas:
