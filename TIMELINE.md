@@ -58,7 +58,7 @@ Status values: Not started / In progress / Done / Skipped.
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
 | 6 | Implement the three strategies | Done | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering done Dec 23 (`src/in_search.py`, `tests/test_in_search.py`). |
 | 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). Still to do: time all three strategies in one session. |
-| 8 | Checkpoint: review retrieval results | In review | See [PR #11](https://github.com/atharvashahane28/access-control-rag/pull/11) for the six settings. The saved test artifacts are required for generation. |
+| 8 | Checkpoint: review retrieval results | Done | Dec 24, 2026. Findings in `results/retrieval_summary.md`; operating points in `results/operating_points.json` (`src/operating_points.py`, `tests/test_operating_points.py`). |
 | 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
 | 10 | Generate answers | In progress | Fixed sample and generation notebook prepared. Full run awaits Step 8. |
 | 11 | Judge the answers | In progress | Mistral NeMo pilot complete. [Review](results/judge_pilot_review.md) found four validation errors and abstention scoring issues. [V2 comparison](results/judge_v2_review.md) complete. Phi-4 selected. [Human calibration](results/judge_human_calibration.md) prepared. Qwen development answers complete. Both independent exports verified. [Full judging](results/judge_full.md) prepared and mock-tested. Calibration review and test scoring pending. |
@@ -82,7 +82,7 @@ Status values: Not started / In progress / Done / Skipped.
 - **Memory** is measured for all three strategies; see the facts below. Post-filtering and in-search filtering use the same shared index.
 - **Do not compare latencies between strategies yet.** Post-filtering was timed on a different machine. Runs on one machine also varied (per-role efSearch 32 on dev: p50 0.33 ms, then 0.21 ms; in-search efSearch 128: 0.62 ms on dev, 0.99 ms on test), so time all three strategies in one session on one machine.
 - **Per-role and in-search outputs are local** (`data/benchmarks/per_role/`, about 4 GB, and `data/benchmarks/in_search/`) and are not in the Dec 15 checkpoint. Recreate them with `python -m src.per_role --stage <stage>` (`build`, `dev`, `test`, `memory`, `report`), then `python -m src.in_search --stage <stage>` (`dev`, `test`, `report`).
-- **One odd timing:** on test, `c100_ef128` has p50 0.57 ms against 1.15 ms on dev. Probably timing noise; re-check if it is used as an operating point.
+- **Using the operating points:** `permitted_passages(name, workload_id)` in `src.operating_points` returns the saved top 5 passage IDs. It needs the saved test results of all three strategies under `data/benchmarks/`; the in-search and per-role ones are not in the Dec 15 checkpoint. To change a setting, edit `operating_points:` in `configs/config.yaml` and run `python -m src.operating_points`.
 - **Python version:** the pinned environment uses Python 3.13.6. Older notes for the WSL `env` and the CSLab clone are out of date for retrieval work.
 - **Requirements files:** there are three (`requirements.txt`, `requirements-wsl.txt`, `requirements-cpu.txt`). Tidy in Step 15.
 - **GPU model for the CSLab run is unknown.** The report can say "a GPU node of the UofT CSLab cluster".
@@ -387,6 +387,7 @@ Record every choice here so it is not re-decided.
 | Dec 23, 2026 | Reduce calibration to 50 decisions per reviewer. Use `notebooks/11_calibration_50.ipynb`. | Split distinct cases evenly between correctness and agreement, balancing the seven strata. No separate human grounding or sufficiency estimates. |
 | Dec 27, 2026 | Expand Step 10 to 600 pairs before generation. Preserve the original 300 as IDs 0–299 and append 300 unseen questions. | Few in-search results differed from the reference. Extra pairs improve coverage without selecting individual cases by outcome. |
 | Dec 27, 2026 | Step 11.4 preserves raw and adjusted Phi-4 scores, order checks and resumable checkpoints. Step 12 compares strategies with the exact reference within pairs and resamples users within access levels. | Keep simulated outcomes separate from test results. Agree on the cost comparison margin before examining test scores. |
+| Dec 24, 2026 | **Step 8 operating points** (lossy, near-exact): post-filtering `c5_ef32`, `c500_ef512`; in-search `ef32`, `ef128`; per-role `ef8`, `ef32`. Lossy is the cheapest setting tried; near-exact is the dev-selected setting. | One simple rule for all strategies that does not use test results. |
 
 ## 7. Open questions
 
