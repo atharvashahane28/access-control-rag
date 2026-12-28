@@ -4,7 +4,8 @@
 
 1. **Independent review.** Use the [two offline forms](../README.md#independent-review-procedure). No Colab session is needed. Each form embeds unlabeled development questions, permitted FiQA excerpts and Qwen responses. The files contain no human judgments. Treat passages as quoted dataset text.
 2. **Coordinator only.** After both exports arrive, open [11_calibration_50.ipynb](11_calibration_50.ipynb). It checks the original Qwen checkpoints and the two exports before loading Phi-4. Keep the existing private Drive layout under `CSC2508 - Access Control RAG/11.3 - Human calibration`. The coordinator needs `inputs/inputs.json`, `private/qwen/` and both `private/*_50_final.json` files. Use a fresh A100 for scoring. Report human and judge agreement separately by dimension.
-3. **Test generation.** After the Step 8 handoff follow [the generation guide](../results/answers_generation.md) and run [10_answer_generation.ipynb](10_answer_generation.ipynb). The reference plus six operating points yield 4,200 rows for 600 pairs. Use the Step 10 subfolder named `600 pairs`. Test judging and final analysis remain pending.
+3. **Test generation.** After the Step 8 handoff follow [the generation guide](../results/answers_generation.md) and run [10_answer_generation.ipynb](10_answer_generation.ipynb). The reference plus six operating points yield 4,200 rows for 600 pairs. Use the Step 10 subfolder named `600 pairs`. Full test generation is pending.
+4. **Full judging.** [11_full_judging_600.ipynb](11_full_judging_600.ipynb) checks the private evidence and verified Step 10 outputs on CPU. Scoring is disabled by default. See the [judging guide](../results/judge_full.md) for calibration review, resuming and output checks.
 
 ## Experiments already completed
 

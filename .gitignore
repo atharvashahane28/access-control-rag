@@ -228,6 +228,16 @@ data.zip
 *.index
 results/raw/
 
+# Private Step 11.4 outputs and generated Step 12 reports
+scores.csv
+scores.jsonl
+scores_meta.json
+judgments.jsonl
+gold.json
+SIMULATED_*
+Step12-SIMULATED*/
+Step12-SIMULATED*.zip
+
 # Individual reviewer decisions stay private.
 *_50_draft*.json
 *_50_final*.json

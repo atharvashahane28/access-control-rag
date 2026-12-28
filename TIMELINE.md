@@ -4,7 +4,7 @@
 **Team:** Atharva Shahane, Patricio Pizaña
 **Source of truth for the plan:** the course project proposal
 **Due:** December 31, 2026. There is no day-by-day schedule: work happens when it can, in the order set out in Section 5.
-**Last updated:** December 27, 2026 (expanded Step 10 sample)
+**Last updated:** December 27, 2026 (600 pairs, full judging and Step 12 simulation)
 
 ---
 
@@ -61,8 +61,8 @@ Status values: Not started / In progress / Done / Skipped.
 | 8 | Checkpoint: review retrieval results | In review | See [PR #11](https://github.com/atharvashahane28/access-control-rag/pull/11) for the six settings. The saved test artifacts are required for generation. |
 | 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
 | 10 | Generate answers | In progress | Fixed sample and generation notebook prepared. Full run awaits Step 8. |
-| 11 | Judge the answers | In progress | Mistral NeMo pilot complete. [Review](results/judge_pilot_review.md) found four validation errors and abstention scoring issues. [V2 comparison](results/judge_v2_review.md) complete. Phi-4 selected. [Human calibration](results/judge_human_calibration.md) prepared. Qwen generation complete. Both independent exports verified. Phi-4 scoring pending. |
-| 12 | Run the analyses | Not started | |
+| 11 | Judge the answers | In progress | Mistral NeMo pilot complete. [Review](results/judge_pilot_review.md) found four validation errors and abstention scoring issues. [V2 comparison](results/judge_v2_review.md) complete. Phi-4 selected. [Human calibration](results/judge_human_calibration.md) prepared. Qwen development answers complete. Both independent exports verified. [Full judging](results/judge_full.md) prepared and mock-tested. Calibration review and test scoring pending. |
+| 12 | Run the analyses | In progress | [CPU pipeline and dashboard](results/answers_analysis.md) tested on simulated scores. Verified test scores, comparable timing and an agreed quality margin are pending. |
 | 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |
 | 15 | Final checks and submission | Not started | |
@@ -72,7 +72,7 @@ Status values: Not started / In progress / Done / Skipped.
 **Generation handoff**
 
 - Both [independent reviews](results/judge_human_calibration.md) are complete. Use the original private exports to run `notebooks/11_calibration_50.ipynb` with Phi-4 and the [v2 rubric](results/judge_rubric_v2.md).
-- The [600-pair sample](results/answer_sample.csv) is fixed. [Full generation](results/answers_generation.md) has passed a simulated 4,200-row run. It still needs the Step 8 handoff and six saved settings. No test answers have been generated.
+- The [600-pair sample](results/answer_sample.csv) is fixed. [Full generation](results/answers_generation.md) has passed a simulated 4,200-row run. It still needs the Step 8 handoff and six saved settings. Test answers still need verification.
 - See the [notebook guide](notebooks/README.md) for reproduction and [judge comparison](results/judge_v2_review.md) for limitations.
 
 **Left open:**
@@ -386,6 +386,7 @@ Record every choice here so it is not re-decided.
 | Dec 23, 2026 | Select Phi-4 with v2 rules. Use 50 fresh development cases and two independent forms in `notebooks/11_human_calibration.ipynb`. | Check short and empty post-filtering contexts before evaluating the test set. Track human agreement and raw and adjusted judge scores separately. |
 | Dec 23, 2026 | Reduce calibration to 50 decisions per reviewer. Use `notebooks/11_calibration_50.ipynb`. | Split distinct cases evenly between correctness and agreement, balancing the seven strata. No separate human grounding or sufficiency estimates. |
 | Dec 27, 2026 | Expand Step 10 to 600 pairs before generation. Preserve the original 300 as IDs 0–299 and append 300 unseen questions. | Few in-search results differed from the reference. Extra pairs improve coverage without selecting individual cases by outcome. |
+| Dec 27, 2026 | Step 11.4 preserves raw and adjusted Phi-4 scores, order checks and resumable checkpoints. Step 12 compares strategies with the exact reference within pairs and resamples users within access levels. | Keep simulated outcomes separate from test results. Agree on the cost comparison margin before examining test scores. |
 
 ## 7. Open questions
 

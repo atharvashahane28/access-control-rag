@@ -6,7 +6,9 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 ## Current checkpoint
 
-Atharva completed all three retrieval experiments and proposed six operating points in [PR #11](https://github.com/atharvashahane28/access-control-rag/pull/11). The [600-pair sample](results/answers_sampling.md) retains the first 300 assignments unchanged. Both reviewers submitted their ratings. Phi-4 calibration and full test generation are pending.
+Atharva completed all three retrieval experiments and proposed six operating points in [PR #11](https://github.com/atharvashahane28/access-control-rag/pull/11). The [600-pair sample](results/answers_sampling.md) retains the first 300 assignments unchanged. Both reviewers submitted their ratings. The [full judging pipeline](results/judge_full.md) is ready for CPU checks. The full test results have not yet been verified.
+
+The [Step 12 analysis guide](results/answers_analysis.md) explains how to preview the offline dashboard with simulated data and load verified scores later. **Simulation is for pipeline testing only.** The repository includes the code and frozen assignments. Generated demo tables and private test scores stay outside Git.
 
 ### Independent review procedure
 

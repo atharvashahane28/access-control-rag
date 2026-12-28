@@ -116,5 +116,20 @@ calibration:
     medium: {in_department: 7, cross_department: 7, mixed: 7}
     high: {in_department: 7, cross_department: 7, mixed: 7}
 
+answer_analysis:
+  bootstrap_draws: 2000
+  confidence: 0.95
+  demo_margin: 0.10
+  # Synthetic stress-test settings only. Values are not benchmark estimates.
+  # Each row gives changed-context probabilities by access, p50 ms by access, MiB.
+  demo:
+    reference: [[0, 0, 0], [0.05, 0.30, 1.0], 169]
+    postfilter_c5_ef32: [[0.80, 0.64, 0.32], [0.11, 0.12, 0.13], 190]
+    postfilter_c500_ef512: [[0.08, 0.04, 0.02], [1.5, 1.6, 1.7], 190]
+    in_search_ef32: [[0.17, 0.10, 0.04], [0.16, 0.18, 0.20], 191]
+    in_search_ef128: [[0.06, 0.03, 0.01], [0.60, 0.65, 0.70], 191]
+    per_role_ef8: [[0.27, 0.28, 0.26], [0.09, 0.15, 0.28], 410]
+    per_role_ef32: [[0.03, 0.04, 0.05], [0.24, 0.42, 0.68], 410]
+
 in_search:                # filtered search on the shared post-filtering index; nothing new is built
   ef_search_values: [32, 128, 512]
