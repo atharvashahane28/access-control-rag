@@ -69,3 +69,8 @@ per_role:                 # one HNSW index per role; build settings match postfi
 
 in_search:                # filtered search on the shared post-filtering index; nothing new is built
   ef_search_values: [32, 128, 512]
+
+operating_points:         # Step 8: settings used for the answer experiments, chosen on development results
+  postfilter: {lossy: c5_ef32, near_exact: c500_ef512}
+  in_search: {lossy: ef32, near_exact: ef128}
+  per_role: {lossy: ef8, near_exact: ef32}
