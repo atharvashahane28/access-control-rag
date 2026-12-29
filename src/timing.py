@@ -9,6 +9,8 @@ always hit the same setting. Requests, order, warm-up and repeats match the earl
 Before timing, every result is compared with the saved test results. A few may differ on
 another type of CPU because of rounding, so the share that matches is recorded.
 Outputs go to data/benchmarks/timing/<model>/<session>/ and, for the report, results/timing_test*.
+The report also writes results/retrieval_costs.csv: speed and memory of exact search and of the
+operating points, in the format src.rag.analysis reads with --costs.
 No earlier result is changed.
 """
 import argparse
@@ -21,10 +23,11 @@ import pandas as pd
 
 from src import in_search, per_role
 from src.config import load_config, set_seed
-from src.organization import LEVELS
-from src.per_role import benchmark_dir, load_role_indexes, time_requests
+from src.embed import load_embeddings
+from src.organization import LEVELS, load_organization
+from src.per_role import benchmark_dir, load_role_indexes, saved_memory, time_requests
 from src.postfilter import (benchmark_dir as postfilter_dir, checked_manifest, input_signature,
-                            load_context, manifest, read_json, single_thread, writable, write_json)
+                            load_context, manifest, masks_for, read_json, single_thread, writable, write_json)
 from src.postfilter_benchmark import configurations as postfilter_configurations
 from src.postfilter_benchmark import filter_candidates, parameters
 
@@ -203,6 +206,44 @@ def summarize_timings(timings):
     return table
 
 
+def memory_needed(memory, masks, dimensions):
+    """MiB each strategy keeps in RAM to serve every user, whatever the user's access level.
+
+    Index sizes are measured. Permission filters (one bit per passage and user) and the
+    exact search vectors (every user's permitted passages, as timed) are calculated.
+    """
+    filters = sum(len(np.packbits(mask)) for mask in masks.values())
+    vector_bytes = dimensions * np.dtype(np.float32).itemsize
+    shared = memory["shared_index"]["ram_bytes"] + filters
+    needed = {"exact": sum(int(mask.sum()) for mask in masks.values()) * vector_bytes,
+              "postfilter": shared, "in_search": shared,
+              "per_role": memory["role_indexes"]["ram_bytes"]}
+    return {strategy: size / 2**20 for strategy, size in needed.items()}
+
+
+def cost_table(timings, points, memory_mib, session):
+    """One row per source and access level. Speeds are the median round, as in the report."""
+    pairs = timings.groupby(["strategy", "name", "access_level", "round", "workload_id"]).latency_ms.median()
+    rounds = pairs.groupby(["strategy", "name", "access_level", "round"]).quantile([.5, .95]).unstack()
+    speeds = rounds.groupby(["strategy", "name", "access_level"]).median()
+    sources = [("reference", "exact", "exact"),
+               *((point["name"], point["strategy"], point["name"].removeprefix(point["strategy"] + "_"))
+                 for point in points)]
+    return pd.DataFrame([
+        {"session": session, "source": source, "access_level": level,
+         "p50_ms": speeds.loc[(strategy, name, level), .5], "p95_ms": speeds.loc[(strategy, name, level), .95],
+         "memory_mib": memory_mib[strategy]}
+        for source, strategy, name in sources for level in LEVELS])
+
+
+def write_costs(cfg, timings, session):
+    masks = masks_for(load_organization(cfg))
+    dimensions = load_embeddings(cfg)["passage_vectors"].shape[1]
+    points = read_json(cfg["paths"]["results_dir"] / "operating_points.json")
+    costs = cost_table(timings, points, memory_needed(saved_memory(cfg), masks, dimensions), session)
+    costs.to_csv(cfg["paths"]["results_dir"] / "retrieval_costs.csv", index=False, float_format="%.4f")
+
+
 def add_overlap(cfg, table):
     """Add the exact overlap of each setting, as measured on the full test set."""
     for strategy, name in table.index:
@@ -257,12 +298,14 @@ def report(cfg, session):
     meta = checked_manifest(folder)
     checked_manifest(folder, session_inputs(cfg, input_signature(cfg), meta["inputs"]["rounds"]))
     checks = read_json(folder / "checks.json")
-    table = add_overlap(cfg, summarize_timings(pd.read_csv(folder / "timings.csv")))
+    timings = pd.read_csv(folder / "timings.csv")
+    table = add_overlap(cfg, summarize_timings(timings))
     order = [("exact", "exact"), *((strategy, name) for strategy in STYLES
                                    for name in table.loc[strategy].sort_values("p50_ms").index)]
     table = table.loc[order]
     output.mkdir(parents=True, exist_ok=True)
     table.to_csv(output / "timing_test_summary.csv")
+    write_costs(cfg, timings, session)
     plot(cfg, table, output / "timing_test_overlap_latency.png")
     machine_info, post = checks["machine"], cfg["postfilter"]
     lines = ["# Shared timing run: test", "",
@@ -295,7 +338,7 @@ def report(cfg, session):
               "Lines join the settings that no faster setting of the same strategy beats. "
               "Full table: `timing_test_summary.csv`.", ""]
     (output / "timing_test.md").write_text("\n".join(lines), encoding="utf-8")
-    print("Wrote results/timing_test.md", flush=True)
+    print("Wrote results/timing_test.md and results/retrieval_costs.csv", flush=True)
 
 
 def main():

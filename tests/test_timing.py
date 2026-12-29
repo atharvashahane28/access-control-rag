@@ -10,7 +10,8 @@ import test_per_role as fixtures
 from src.per_role import benchmark_dir
 from src.postfilter import checked_manifest, read_json, write_json
 from src.postfilter_benchmark import build_hnsw
-from src.timing import build_methods, matching_share, report, run, summarize_timings
+from src.timing import (build_methods, cost_table, matching_share, memory_needed, report, run,
+                        summarize_timings)
 
 
 class TimingSessionTests(fixtures.SmallWorkload):
@@ -105,6 +106,33 @@ class TimingSessionTests(fixtures.SmallWorkload):
         self.assertEqual((row.p50_fastest_round, row.p50_ms, row.p50_slowest_round), (1, 2, 30))
         self.assertEqual((row.p50_ms_low, row.distance_computations_mean), (2, 10))
 
+    def test_costs_cover_exact_search_and_every_operating_point(self):
+        self.keep("exact", "c60_ef512", "ef512")
+        run(self.cfg, "trial", rounds=3)
+        timings = pd.read_csv(self.folder / "timings.csv")
+        points = [{"name": "postfilter_c60_ef512", "strategy": "postfilter"},
+                  {"name": "in_search_ef512", "strategy": "in_search"},
+                  {"name": "per_role_ef512", "strategy": "per_role"}]
+        memory = {"exact": 1., "postfilter": 2., "in_search": 2., "per_role": 3.}
+        costs = cost_table(timings, points, memory, "trial")
+        self.assertEqual(list(costs), ["session", "source", "access_level", "p50_ms", "p95_ms", "memory_mib"])
+        self.assertEqual(set(zip(costs.source, costs.access_level)),
+                         {(source, level) for source in ["reference", *(p["name"] for p in points)]
+                          for level in ("low", "medium", "high")})
+        self.assertTrue((costs.p50_ms <= costs.p95_ms).all())
+        summary = summarize_timings(timings)
+        found = costs.set_index(["source", "access_level"]).p50_ms
+        self.assertAlmostEqual(found["per_role_ef512", "low"], summary.loc[("per_role", "ef512"), "p50_ms_low"])
+        self.assertAlmostEqual(found["reference", "high"], summary.loc[("exact", "exact"), "p50_ms_high"])
+
+    def test_memory_counts_every_user(self):
+        masks = {"a": np.arange(16) < 4, "b": np.arange(16) < 12}
+        memory = {"shared_index": {"ram_bytes": 2**20}, "role_indexes": {"ram_bytes": 3 * 2**20}}
+        needed = memory_needed(memory, masks, dimensions=8)
+        self.assertEqual(needed["exact"] * 2**20, (4 + 12) * 8 * 4)
+        self.assertEqual(needed["in_search"] * 2**20, 2**20 + 2 * 2)  # 16 passages take 2 bytes per user
+        self.assertEqual((needed["postfilter"], needed["per_role"]), (needed["in_search"], 3))
+
     def test_report_matches_the_session(self):
         self.keep("exact", "c60_ef512", "ef512")
         run(self.cfg, "trial", rounds=2)
@@ -114,7 +142,7 @@ class TimingSessionTests(fixtures.SmallWorkload):
             write_json(folder / "summaries.json", [{"name": name, "levels": {
                 level: {"exact_overlap": .75} for level in ("low", "medium", "high")}}])
         results = self.cfg["paths"]["results_dir"] = Path(self.cfg["paths"]["data_dir"]) / "results"
-        with patch("src.timing.input_signature", return_value={}):
+        with patch("src.timing.input_signature", return_value={}), patch("src.timing.write_costs"):
             report(self.cfg, "trial")
             with open(self.folder / "timings.csv", "a", encoding="utf-8") as handle:
                 handle.write("x")
