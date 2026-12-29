@@ -29,6 +29,19 @@ Machine-readable version: `operating_points.json`.
 
 **4. Per-role indexes treat access levels almost equally.** The price is memory: 3,863 MiB of RAM against 184 MiB for the shared index, 21 times as much.
 
+**5. The fastest method depends on how much a user can see.** All strategies were timed in one session on one machine ([timing report](timing_test.md)). At the near-exact settings:
+
+| Method | p50 low access | p50 medium | p50 high | RAM to serve all 100 users |
+|---|---:|---:|---:|---:|
+| Exact search, one index per user | 0.32 ms | 1.90 ms | 7.23 ms | 7,225 MiB |
+| Post-filtering | 1.66 ms | 1.67 ms | 1.65 ms | 185 MiB |
+| In-search filtering | 0.49 ms | 0.50 ms | 0.48 ms | 185 MiB |
+| Per-role indexes | 0.08 ms | 0.20 ms | 0.21 ms | 3,863 MiB |
+
+- In-search filtering is about 3.4 times faster than post-filtering with the same memory.
+- For low-access users, exact search is faster than both strategies on the shared index and misses nothing. For high-access users it is the slowest.
+- Memory for exact search is calculated from each user's permitted vectors. Index sizes for the other strategies are measured.
+
 ### What goes wrong at the lossy settings
 
 Each cell gives low / medium / high access.
@@ -59,6 +72,6 @@ Loss follows access level much more than question type. On in-department questio
 - Lossy in-search filtering changes the passages for few pairs, so an effect on its answers will be hard to detect in a sample of a few hundred.
 - The lossy settings do not have equal overlap. Compare how loss is spread across users, not only its size.
 - Pairs share users and questions, so they are not independent. These are descriptive means.
-- Speed is not compared here, because the strategies have not been timed in one session yet.
+- Speeds are for one CPU thread, one request at a time, with everything already in memory. They do not include embedding the question.
 
 Full reports: [post-filtering](postfilter_test.md), [in-search filtering](in_search_test.md), [per-role indexes](per_role_test.md).
