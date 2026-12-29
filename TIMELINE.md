@@ -58,7 +58,7 @@ Status values: Not started / In progress / Done / Skipped.
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
 | 6 | Implement the three strategies | Done | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering done Dec 23 (`src/in_search.py`, `tests/test_in_search.py`). |
 | 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). Still to do: time all three strategies in one session. |
-| 8 | Checkpoint: review retrieval results | Not started | Hard stop before generation (phase 4). |
+| 8 | Checkpoint: review retrieval results | Done | Dec 24, 2026. Findings in `results/retrieval_summary.md`; operating points in `results/operating_points.json` (`src/operating_points.py`, `tests/test_operating_points.py`). |
 | 9 | Build the RAG pipeline | Not started | Can start now; does not depend on Steps 6 to 8. |
 | 10 | Generate answers | Not started | |
 | 11 | Judge the answers | Not started | |
@@ -78,7 +78,7 @@ Remove a note once it no longer applies.
 - **Memory** is measured for all three strategies; see the facts below. Post-filtering and in-search filtering use the same shared index.
 - **Do not compare latencies between strategies yet.** Post-filtering was timed on a different machine. Runs on one machine also varied (per-role efSearch 32 on dev: p50 0.33 ms, then 0.21 ms; in-search efSearch 128: 0.62 ms on dev, 0.99 ms on test), so time all three strategies in one session on one machine.
 - **Per-role and in-search outputs are local** (`data/benchmarks/per_role/`, about 4 GB, and `data/benchmarks/in_search/`) and are not in the Dec 15 checkpoint. Recreate them with `python -m src.per_role --stage <stage>` (`build`, `dev`, `test`, `memory`, `report`), then `python -m src.in_search --stage <stage>` (`dev`, `test`, `report`).
-- **One odd timing:** on test, `c100_ef128` has p50 0.57 ms against 1.15 ms on dev. Probably timing noise; re-check if it is used as an operating point.
+- **Using the operating points:** `permitted_passages(name, workload_id)` in `src.operating_points` returns the saved top 5 passage IDs. It needs the saved test results of all three strategies under `data/benchmarks/`; the in-search and per-role ones are not in the Dec 15 checkpoint. To change a setting, edit `operating_points:` in `configs/config.yaml` and run `python -m src.operating_points`.
 - **Python version:** the pinned environment uses Python 3.13.6. Older notes for the WSL `env` and the CSLab clone are out of date for retrieval work.
 - **Requirements files:** there are three (`requirements.txt`, `requirements-wsl.txt`, `requirements-cpu.txt`). Tidy in Step 15.
 - **GPU model for the CSLab run is unknown.** The report can say "a GPU node of the UofT CSLab cluster".
@@ -380,6 +380,7 @@ Record every choice here so it is not re-decided.
 | Dec 21, 2026 | **Per-role indexes:** same build settings as the shared index (M = 32, efConstruction = 200, seeded, one thread); efSearch ∈ {32, 128, 512}; top 5 taken from each of the user's role indexes, then merged and de-duplicated. The dev selection rule is the post-filtering one. | Same settings and rule keep the strategies comparable. |
 | Dec 22, 2026 | **Per-role efSearch grid extended to {8, 32, 128, 512}** (adds 8 to the Dec 21 row above). Decided on development results, before any per-role test run. | On dev, efSearch 32 already reaches about 0.99 overlap at every access level, so the old grid had no lossy setting for Step 8. efSearch 8 gives about 0.92. |
 | Dec 23, 2026 | **In-search filtering:** the shared index searched with a FAISS ID selector (one bit per passage); efSearch ∈ {32, 128, 512}; same dev selection rule as the other strategies. | Reuses the post-filtering index, so the two strategies differ only in how they filter. |
+| Dec 24, 2026 | **Step 8 operating points** (lossy, near-exact): post-filtering `c5_ef32`, `c500_ef512`; in-search `ef32`, `ef128`; per-role `ef8`, `ef32`. Lossy is the cheapest setting tried; near-exact is the dev-selected setting. | One simple rule for all strategies that does not use test results. |
 
 ## 7. Open questions
 

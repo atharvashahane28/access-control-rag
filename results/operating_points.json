@@ -1,0 +1,88 @@
+[
+  {
+    "name": "postfilter_c5_ef32",
+    "strategy": "postfilter",
+    "settings": {
+      "candidate_count": 5,
+      "ef_search": 32
+    },
+    "kind": "lossy",
+    "test_exact_overlap": {
+      "low": 0.54,
+      "medium": 0.625,
+      "high": 0.888
+    },
+    "topk_file": "data/benchmarks/postfilter/all-mpnet-base-v2/test/c5_ef32/topk.npz"
+  },
+  {
+    "name": "postfilter_c500_ef512",
+    "strategy": "postfilter",
+    "settings": {
+      "candidate_count": 500,
+      "ef_search": 512
+    },
+    "kind": "near_exact",
+    "test_exact_overlap": {
+      "low": 0.984,
+      "medium": 0.998,
+      "high": 1.0
+    },
+    "topk_file": "data/benchmarks/postfilter/all-mpnet-base-v2/test/c500_ef512/topk.npz"
+  },
+  {
+    "name": "in_search_ef32",
+    "strategy": "in_search",
+    "settings": {
+      "ef_search": 32
+    },
+    "kind": "lossy",
+    "test_exact_overlap": {
+      "low": 0.935,
+      "medium": 0.965,
+      "high": 0.989
+    },
+    "topk_file": "data/benchmarks/in_search/all-mpnet-base-v2/test/ef32/topk.npz"
+  },
+  {
+    "name": "in_search_ef128",
+    "strategy": "in_search",
+    "settings": {
+      "ef_search": 128
+    },
+    "kind": "near_exact",
+    "test_exact_overlap": {
+      "low": 0.985,
+      "medium": 0.995,
+      "high": 1.0
+    },
+    "topk_file": "data/benchmarks/in_search/all-mpnet-base-v2/test/ef128/topk.npz"
+  },
+  {
+    "name": "per_role_ef8",
+    "strategy": "per_role",
+    "settings": {
+      "ef_search": 8
+    },
+    "kind": "lossy",
+    "test_exact_overlap": {
+      "low": 0.926,
+      "medium": 0.922,
+      "high": 0.921
+    },
+    "topk_file": "data/benchmarks/per_role/all-mpnet-base-v2/test/ef8/topk.npz"
+  },
+  {
+    "name": "per_role_ef32",
+    "strategy": "per_role",
+    "settings": {
+      "ef_search": 32
+    },
+    "kind": "near_exact",
+    "test_exact_overlap": {
+      "low": 0.995,
+      "medium": 0.991,
+      "high": 0.99
+    },
+    "topk_file": "data/benchmarks/per_role/all-mpnet-base-v2/test/ef32/topk.npz"
+  }
+]
