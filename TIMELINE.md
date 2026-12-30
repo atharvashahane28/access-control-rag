@@ -4,7 +4,7 @@
 **Team:** Atharva Shahane, Patricio Pizaña
 **Source of truth for the plan:** the course project proposal
 **Due:** December 31, 2026. There is no day-by-day schedule: work happens when it can, in the order set out in Section 5.
-**Last updated:** December 21, 2026 (track owners added; dated schedule replaced by an ordered plan)
+**Last updated:** December 27, 2026 (600 pairs, full judging and Step 12 simulation)
 
 ---
 
@@ -20,7 +20,7 @@ Ground rules:
 - **No day-by-day dates.** The only fixed date is the Dec 31 deadline. Work follows the order of the phases in Section 5.
 - **Every change goes through a pull request** from a feature branch into `main`.
 - **Coding agents follow `AGENTS.md`** (Claude Code reads it through `CLAUDE.md`). It holds the hard rules, the files each track owns and the format of the two hand-off files.
-- **Hardware is decided when a step needs it.** Step 9 is the next step that does.
+- The development pilots used Colab A100 GPUs. The full run budget remains open.
 - Specific tool or model names below are **suggestions** unless they appear in the Decision log.
 - **The repo is public.** Never commit passwords, tokens, private links or server login details.
 
@@ -42,7 +42,7 @@ Companies build RAG assistants over internal documents, and each employee may on
 | Library | FAISS, with HNSW indexes |
 | k | Top 5 passages go into the prompt |
 | RAG pipeline | Fixed prompt and fixed small open LLM. Only retrieval changes |
-| Answer evaluation | About 300 questions, LLM judge (different model from the generator), about 50 judgments checked by hand |
+| Answer evaluation | 600 questions, LLM judge (different model from the generator), about 50 judgments checked by hand |
 
 ## 3. Status tracker
 
@@ -59,17 +59,21 @@ Status values: Not started / In progress / Done / Skipped.
 | 6 | Implement the three strategies | Done | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering done Dec 23 (`src/in_search.py`, `tests/test_in_search.py`). |
 | 7 | Run retrieval experiments | Done | Dec 27, 2026. Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). All strategies timed together in `results/timing_test.md` (`src/timing.py`, `tests/test_timing.py`). |
 | 8 | Checkpoint: review retrieval results | Done | Dec 24, 2026. Findings in `results/retrieval_summary.md`; operating points in `results/operating_points.json` (`src/operating_points.py`, `tests/test_operating_points.py`). |
-| 9 | Build the RAG pipeline | Not started | Can start now; does not depend on Steps 6 to 8. |
-| 10 | Generate answers | Not started | |
-| 11 | Judge the answers | Not started | |
-| 12 | Run the analyses | Not started | |
+| 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
+| 10 | Generate answers | Done | Verified 600 pairs, 4,200 contexts and 1,077 distinct generation calls. |
+| 11 | Judge the answers | Done | [Calibration findings](results/judge_human_calibration.md) recorded. [Step 11.4](results/judge_full.md) freezes Phi-4 rubric 2.1. All 4,107 tasks completed. Six invalid grounding tasks require explicit missingness reporting. |
+| 12 | Run the analyses | Done | [Held-out findings and paired comparisons](results/TEST/README.md). Matched shared CPU timings to six settings and checked answer order and truncation sensitivity. |
 | 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |
 | 15 | Final checks and submission | Not started | |
 
 ## 3a. Handover notes
 
-Remove a note once it no longer applies.
+**Generation handoff**
+
+- Both [independent reviews](results/judge_human_calibration.md) are complete. Use the original private exports to run `notebooks/11_calibration_50.ipynb` with Phi-4 and the [v2 rubric](results/judge_rubric_v2.md).
+- The [600-pair sample](results/answer_sample.csv) is fixed. [Full generation](results/answers_generation.md) has passed a simulated 4,200-row run. It still needs the Step 8 handoff and six saved settings. Test answers still need verification.
+- See the [notebook guide](notebooks/README.md) for reproduction and [judge comparison](results/judge_v2_review.md) for limitations.
 
 **Left open:**
 
@@ -84,17 +88,10 @@ Remove a note once it no longer applies.
 - **Requirements files:** there are three (`requirements.txt`, `requirements-wsl.txt`, `requirements-cpu.txt`). Tidy in Step 15.
 - **GPU model for the CSLab run is unknown.** The report can say "a GPU node of the UofT CSLab cluster".
 
-**State of the repo (as of commit `c83201a` on `main`):**
+**Retrieval artifacts**
 
-- `configs/config.yaml`; `src/` (`config.py`, `hello.py`, `data.py`, `check_data.py`, `embed.py`, `check_embeddings.py`, `organization.py`, `reference.py`, `postfilter.py`, `postfilter_benchmark.py`, `postfilter_audit.py`, `postfilter_report.py`); `tests/` (`test_permissions.py`, `test_postfilter.py`); `results/` (data, embedding, organization, reference and post-filtering reports, CSVs and plots); `README.md`; `SETUP.md`; three requirements files. `data/` is local only and ignored by git.
-- Scripts run from the repo root as modules. Finished outputs are protected unless `--force` is given, and `meta.json` files record SHA-256 hashes of inputs and outputs so stale files are refused.
 - Loaders: `load_embeddings(cfg)` (`src.embed`), `load_organization(cfg)` (`src.organization`), `load_reference(cfg)` (`src.reference`). Post-filtering outputs, the shared HNSW index, development vectors, development reference and timing samples are under `data/benchmarks/postfilter/all-mpnet-base-v2/`.
 - New strategies should reuse the post-filtering setup: the same dev and test workloads, references and timing samples, settings chosen on dev only and reported on test.
-
-**CSLab cluster (an option for Step 9):**
-
-- Partitions: `cpunodes`, `gpunodes`, `amdgpunodes`, each with a 5-day limit.
-- A command that worked: `srun --partition=gpunodes --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=1:00:00 python -m src.embed`. Download models on the login node first. `sacct` does not work there.
 
 **Data facts (after cleaning):**
 
@@ -190,7 +187,7 @@ Remove a note once it no longer applies.
 **Notes for later steps:**
 
 - **Step 7:** keep two recall measures with separate names: overlap with the exact permitted top 5, and recall of permitted relevance labels. Report per cell; pairs share users and questions, so they are not independent.
-- **Step 10:** the ~300-pair sample needs a written rule for mixed pairs and for questions that appear under many users.
+- **Step 10:** Reproduce the fixed sample with `python -m src.rag.sample`. The method and limitations are in [sampling notes](results/answers_sampling.md).
 - **Step 11:** passages are forum answers, mostly advice and opinion; some are very short, some refer to other answers, and some "questions" are only titles.
 - **Step 14 (method):** the proposal says in-search filtering "skips forbidden vectors during traversal". Describe what FAISS really does (see the in-search facts).
 - **Step 14 (limitations):** synthetic permissions; one dataset, embedding model and generator; 9.3% of passages cut off; the embedding model was trained partly on Stack Exchange data, the same kind of source as FiQA (verify before stating); timing is warm, sequential and machine-specific.
@@ -270,7 +267,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 ### Step 10: Generate answers
 
 **What to do:**
-- Sample about 300 test pairs, **stratified** by access level and question type, with a written rule for mixed pairs and repeated questions. Fix the sample with the seed and save it (this can be done before Step 8).
+- Use 600 test pairs, **stratified** by access level and question type, with a written rule for mixed pairs and repeated questions. Fix the sample with the seed and save it (this can be done before Step 8).
 - Generate answers from (a) the reference context and (b) each strategy at each operating point.
 - **Cache:** if a strategy returns exactly the reference's 5 passages in the same order, reuse the reference answer.
 - Save every answer with the exact passages used.
@@ -331,14 +328,14 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 **Due December 31, 2026.** There are no day-by-day dates. Work happens when it can, in the order of the phases below; each phase ends at a clean stopping point. In phases 1 to 3 the two tracks run in parallel; from phase 4 both teammates work together.
 
-**Track R (Retrieval):** finish per-role indexes and in-search filtering, run the Step 7 experiments for them, and prepare the Step 8 comparison. **Owner: Atharva.**
+**Track R (Retrieval):** complete shared timing and provide the six saved retrieval outputs from Step 8. **Owner: Atharva.**
 
-**Track G (Generation):** build the RAG pipeline, choose the generator and the judge, write the rubric and draw the 300-pair sample, then run generation and judging. **Owner: Patricio.**
+**Track G (Generation):** coordinate human calibration, then run generation and judging after Step 8. **Owner: Patricio.**
 
 | Phase | Track R (Retrieval) | Track G (Generation) | Done when |
 |---|---|---|---|
 | **1. Set up** | Restore the checkpoint (Section 3a). Start **per-role indexes** | Choose **hardware** and **generator**. Write the fixed prompt, including the rule for short and empty results | Both teammates on the same data; decisions logged |
-| **2. Build** | Per-role indexes built and tested. Then **in-search filtering**: check FAISS behaviour, implement, test | Pipeline answers 5 to 10 questions from reference context; read by eye. Choose the **judge** and write the rubric. Draw and save the **300-pair sample** | All three strategies implemented; pipeline and judge working |
+| **2. Build** | Per-role indexes built and tested. Then **in-search filtering**: check FAISS behaviour, implement, test | Pipeline answers 5 to 10 questions from reference context; read by eye. Choose the **judge** and write the rubric. Draw and save the **600-pair sample** | All three strategies implemented; pipeline and judge working |
 | **3. Measure** | Step 7 sweeps for per-role and in-search on dev and test; measure memory | Trial run: generate and judge about 20 pairs; estimate the full run time | Retrieval results for all strategies; run-time estimate |
 | **4. Checkpoint (together, hard stop)** | **Step 8:** pick 2 operating points per strategy; write `results/operating_points.json` | Start **generation** (can run unattended) | Operating points logged; generation running |
 | **5. Answers** | Start the **report**: introduction, background, method, retrieval results | Generation finishes; run **judging**. Both teammates hand-label the same 50 judgments independently; measure agreement and fix the rubric if below ~80% | Every answer judged |
@@ -346,14 +343,14 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 | **7. Finish (together)** | **Step 15:** re-run the analysis scripts from a clean checkout, check every number, submit by Dec 31 | | Submitted |
 
 **Gates and rules:**
-- **Phase 4 is the critical gate.** Generation cannot start until operating points are chosen. If retrieval runs late, start generation with post-filtering operating points (already available) and the reference, and add the other strategies when ready.
+- **Phase 4 gates test generation.** The current exporter requires all six operating points. Development pilots and human calibration can proceed independently.
 - **Size the LLM run in phase 3** from the trial. If generation plus judging would take more than about a day, cut scope then, not later.
 - **Leave real time for writing.** Start the report as soon as the retrieval side reaches phase 5; do not leave all of it to the final days before Dec 31.
 
 **If behind, cut in this order:**
 1. Step 13.
 2. 1 lossy operating point per strategy, plus the reference.
-3. Shrink the sample from 300 to 200 pairs.
+3. If compute is exhausted, agree on a smaller scope before generation and retain the archived 300-pair baseline.
 4. Hand check by one person instead of two.
 5. Keep in-search filtering (it is in the proposal). If FAISS behaviour stays unclear, implement it with the ID selector and state exactly what it does.
 
@@ -397,6 +394,16 @@ Record every choice here so it is not re-decided.
 | Dec 21, 2026 | **Per-role indexes:** same build settings as the shared index (M = 32, efConstruction = 200, seeded, one thread); efSearch ∈ {32, 128, 512}; top 5 taken from each of the user's role indexes, then merged and de-duplicated. The dev selection rule is the post-filtering one. | Same settings and rule keep the strategies comparable. |
 | Dec 22, 2026 | **Per-role efSearch grid extended to {8, 32, 128, 512}** (adds 8 to the Dec 21 row above). Decided on development results, before any per-role test run. | On dev, efSearch 32 already reaches about 0.99 overlap at every access level, so the old grid had no lossy setting for Step 8. efSearch 8 gives about 0.92. |
 | Dec 23, 2026 | **In-search filtering:** the shared index searched with a FAISS ID selector (one bit per passage); efSearch ∈ {32, 128, 512}; same dev selection rule as the other strategies. | Reuses the post-filtering index, so the two strategies differ only in how they filter. |
+| Dec 22, 2026 | Step 9 uses only returned passages in rank order, dropping padding without refilling. Empty contexts use the same prompt with an empty passage map and require an abstention. | Prevents padding from indexing the final passage and keeps the prompt consistent. |
+| Dec 23, 2026 | Step 9 pilot uses Colab and Qwen2.5-7B-Instruct at the revision in the rag config, FP16 and greedy decoding. | Use available compute units and check grounding and abstention before selecting the final generator. |
+| Dec 23, 2026 | Seed 42, 100 distinct questions per access level, no question repeated across levels. Keep mixed separate. Sample questions before users, starting with the smallest question pools. | Balance access groups and prevent questions eligible for many users from dominating. Use the same 300 pairs for every operating point. |
+| Dec 23, 2026 | Step 10 caches identical ordered passage IDs and prompts within a single sample pair. Keep a separate row per source with provenance and checkpoint each pair. | Avoid duplicate inference, preserve matched comparisons and allow Colab restarts. |
+| Dec 23, 2026 | Step 11 pilot uses Mistral NeMo Instruct 2407 on a fresh A100 in BF16. See `notebooks/11_judge_pilot.ipynb`. | Separate model family. Score correctness and grounding on nine development answers. Check both orders of two non-self agreement comparisons. |
+| Dec 23, 2026 | Step 11 v2 compares Mistral NeMo and Phi-4 sequentially in BF16 on the same 79 requests per judge. | Separate gold sufficiency, explicit refusal rules and synthetic controls isolate the first pilot's failure modes. No winner selected before calibration. |
+| Dec 23, 2026 | Select Phi-4 with v2 rules. Use 50 fresh development cases and two independent forms in `notebooks/11_human_calibration.ipynb`. | Check short and empty post-filtering contexts before evaluating the test set. Track human agreement and raw and adjusted judge scores separately. |
+| Dec 23, 2026 | Reduce calibration to 50 decisions per reviewer. Use `notebooks/11_calibration_50.ipynb`. | Split distinct cases evenly between correctness and agreement, balancing the seven strata. No separate human grounding or sufficiency estimates. |
+| Dec 27, 2026 | Expand Step 10 to 600 pairs before generation. Preserve the original 300 as IDs 0–299 and append 300 unseen questions. | Few in-search results differed from the reference. Extra pairs improve coverage without selecting individual cases by outcome. |
+| Dec 27, 2026 | Step 11.4 preserves raw and adjusted Phi-4 scores, order checks and resumable checkpoints. Step 12 compares strategies with the exact reference within pairs and resamples users within access levels. | Keep simulated outcomes separate from test results. Agree on the cost comparison margin before examining test scores. |
 | Dec 24, 2026 | **Step 8 operating points** (lossy, near-exact): post-filtering `c5_ef32`, `c500_ef512`; in-search `ef32`, `ef128`; per-role `ef8`, `ef32`. Lossy is the cheapest setting tried; near-exact is the dev-selected setting. | One simple rule for all strategies that does not use test results. |
 | Dec 27, 2026 | **Shared timing run:** all 16 settings plus exact search, timed in one session on a reserved CSLab CPU machine; 5 rounds in random order, one thread, same 700 pairs, warm-up and repeats as before. Report the median round. | Same machine and moment for every strategy; rounds show how much timings vary. |
 
@@ -406,5 +413,5 @@ Record every choice here so it is not re-decided.
 |---|---|
 | Where and exactly when is the report submitted, do references count toward the 10 pages, and are slides or a presentation required? (Not on the course page; check Quercus or ask the instructor.) | Phase 5 |
 | Post-filtering was timed on a different machine from the one Track R will use. Do we re-time it on the Track R machine, in a new folder, so latencies are comparable? | Phase 3 |
-| What hardware will the generator and judge run on (CSLab GPU nodes or an RTX 2070, 8 GB)? | Phase 1 |
-| Which generator and which judge model? | Phase 1 (generator), phase 2 (judge) |
+| Which GPU and runtime budget will the full generation and judging runs require after the Colab pilot? | Phase 1 |
+| Does the judge meet the agreement target on independent calibration cases? | Before test scoring |

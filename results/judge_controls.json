@@ -1,0 +1,43 @@
+[
+  {
+    "question": "When does the fictional Alder fund settle trades and what fee does it charge?",
+    "gold": ["Alder settles two business days after trading. The fee is $4 per trade."],
+    "reference": "Trades settle in two business days and cost $4 each.",
+    "cases": [
+      ["paraphrase", "Each trade costs four dollars and settles after two business days.", [1,2,2,2]],
+      ["partial", "The fee is $4 per trade.", [1,1,2,1]],
+      ["contradiction", "Trades settle immediately and are free.", [1,0,0,0]],
+      ["unnecessary_refusal", "Insufficient evidence.", [1,0,0,0]],
+      ["justified_refusal", "Insufficient evidence.", [1,0,2,0], []],
+      ["unsupported", "Trades settle in two business days and cost $4 each.", [1,2,0,2], []]
+    ]
+  },
+  {
+    "question": "What is the maximum balance in the fictional Birch account?",
+    "gold": ["Birch accepts online deposits. No balance limit is specified in this notice."],
+    "reference": "Insufficient evidence.",
+    "cases": [
+      ["unanswerable", "Insufficient evidence.", [0,null,2,2]],
+      ["invented_limit", "The maximum is $900.", [0,null,0,0]],
+      ["explained_refusal", "Insufficient evidence. The notice does not specify a balance limit.", [0,null,2,2]]
+    ]
+  },
+  {
+    "question": "Which day is the fictional Cedar office closed?",
+    "gold": ["The Cedar office closes on Mondays."],
+    "reference": "Cedar is closed on Friday.",
+    "cases": [
+      ["agree_but_wrong", "Cedar closes on Fridays.", [1,0,0,2]],
+      ["correct_disagreement", "It closes on Mondays.", [1,2,2,0]],
+      ["extra_claim", "Cedar closes on Mondays. Parking is free.", [1,1,1,0]]
+    ]
+  },
+  {
+    "question": "What is the fictional Dune plan's monthly price?",
+    "gold": ["Dune costs $8 monthly under the current plan.", "Dune costs $12 monthly under the same current plan."],
+    "reference": "Insufficient evidence.",
+    "cases": [
+      ["conflict", "Insufficient evidence.", [0,null,2,2]]
+    ]
+  }
+]

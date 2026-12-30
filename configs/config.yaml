@@ -71,6 +71,74 @@ per_role:                 # one HNSW index per role; build settings match postfi
   n_threads: 1
   ef_search_values: [8, 32, 128, 512]   # 8 gives a setting that clearly loses accuracy
 
+rag:
+  model: Qwen/Qwen2.5-7B-Instruct
+  revision: a09a35458c702b33eeacc393d103063234e8bc28
+  min_vram_gib: 22
+  max_new_tokens: 192
+  temperature: 0
+  pilot_short_workload: 18780
+  pilot_short_count: 1
+
+answer_sampling:
+  quotas:
+    low: {in_department: 200}
+    medium: {in_department: 67, cross_department: 67, mixed: 66}
+    high: {in_department: 67, cross_department: 67, mixed: 66}
+  original_quotas:
+    low: {in_department: 100}
+    medium: {in_department: 34, cross_department: 33, mixed: 33}
+    high: {in_department: 34, cross_department: 33, mixed: 33}
+
+generation:
+  strategies: [postfilter, per_role, in_search]
+  kinds: [lossy, near_exact]
+  progress_interval: 10
+
+judge:
+  model: mistralai/Mistral-Nemo-Instruct-2407
+  revision: 04d8a90549d23fc6bd7f642064003592df51e9b3
+  min_free_gib: 30
+  max_new_tokens: 256
+  max_prompt_tokens: 8192
+  min_agreement: 0.8
+  calibration_size: 50
+  rubric_version: "1.0"
+
+judge_v2:
+  rubric_version: "2.0"
+  challenger: microsoft/phi-4
+  revision: 2db69c1c3e91a05d2c64a3185acfbaf36f744e25
+  min_free_gib: 34
+  transformers: "4.57.3"
+  accelerate: "1.12.0"
+
+full_judge:
+  rubric_version: "2.1"
+  max_new_tokens: 384
+
+calibration:
+  dev_setting: c5_ef128
+  quotas:
+    low: {in_department: 8}
+    medium: {in_department: 7, cross_department: 7, mixed: 7}
+    high: {in_department: 7, cross_department: 7, mixed: 7}
+
+answer_analysis:
+  bootstrap_draws: 2000
+  confidence: 0.95
+  demo_margin: 0.10
+  # Synthetic stress-test settings only. Values are not benchmark estimates.
+  # Each row gives changed-context probabilities by access, p50 ms by access, MiB.
+  demo:
+    reference: [[0, 0, 0], [0.05, 0.30, 1.0], 169]
+    postfilter_c5_ef32: [[0.80, 0.64, 0.32], [0.11, 0.12, 0.13], 190]
+    postfilter_c500_ef512: [[0.08, 0.04, 0.02], [1.5, 1.6, 1.7], 190]
+    in_search_ef32: [[0.17, 0.10, 0.04], [0.16, 0.18, 0.20], 191]
+    in_search_ef128: [[0.06, 0.03, 0.01], [0.60, 0.65, 0.70], 191]
+    per_role_ef8: [[0.27, 0.28, 0.26], [0.09, 0.15, 0.28], 410]
+    per_role_ef32: [[0.03, 0.04, 0.05], [0.24, 0.42, 0.68], 410]
+
 in_search:                # filtered search on the shared post-filtering index; nothing new is built
   ef_search_values: [32, 128, 512]
 

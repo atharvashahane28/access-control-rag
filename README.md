@@ -6,7 +6,15 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 ## Current checkpoint
 
-**Retrieval experiments are complete for all three strategies:** post-filtering, in-search filtering and per-role indexes. Next are a shared timing run and LLM answer evaluation.
+The [six operating points](results/operating_points.json) and [600-pair sample](results/answers_sampling.md) give 4,200 contexts and 1,077 distinct Qwen calls. [Calibration](results/judge_human_calibration.md) is complete. [Full judging](results/judge_full.md) uses Phi-4 rubric 2.1 with scoring disabled by default. The full judge run is saved. The [statistical analysis guide](results/answers_analysis.md) covers calibration reliability, paired abstention changes and sensitivity to the answer length cap.
+
+**[Step 12 held-out findings](results/TEST/README.md)**. In-search ef128 preserved the reference answer on 598 of 600 pairs at 0.490 ms median retrieval latency. Exact permitted search took 2.281 ms. These are retrieval times only. See the [analysis guide](results/answers_analysis.md) for reproduction. Simulated outcomes are reserved for software checks and kept outside the published test folder.
+
+### Evaluation policy
+
+Report answer agreement with the exact-context answer as the primary automated quality measure. Correctness is exploratory. Both answers can agree and still be wrong. The [review forms](calibration/) are retained for reproducibility. Keep individual ratings and generated test outputs private.
+
+See the [notebook guide](notebooks/README.md), [sampling method](results/answers_sampling.md), [judge comparison](results/judge_v2_review.md) and [full generation instructions](results/answers_generation.md).
 
 See [TIMELINE.md](TIMELINE.md) for completed milestones, key results, and the ordered next steps.
 
@@ -63,7 +71,7 @@ python -m unittest discover -s tests -v
 python -m src.postfilter_audit
 ```
 
-Completed stages refuse replacement without `--force`; `all` can reuse a validated preparation. After changing benchmark inputs/settings, use `--stage all --force` to rebuild the benchmark. Original test embeddings, organization, and reference are never overwritten. `test` requires a valid development selection and does not choose a new winner.
+Completed stages refuse replacement without `--force`; `all` can reuse a validated preparation. Preserve the shared checkpoint. Run new experiments in separate output directories. Original test embeddings, organization, and reference are never overwritten. `test` requires a valid development selection and does not choose a new winner.
 
 ## Results and artifacts
 
@@ -79,4 +87,4 @@ Completed stages refuse replacement without `--force`; `all` can reuse a validat
 | [Organization](results/organization_summary.md) | Roles, users, permissions, and workload counts |
 | [Permitted reference](results/permitted_reference.md) | Exact-search retrieval baseline |
 
-Small aggregate CSVs and plots are in `results/postfilter_*`. Large generated artifacts are under ignored `data/`; the benchmark uses `data/benchmarks/postfilter/<model>/`. Datasets, vectors, raw results, indexes, model caches, `data.zip`, and local environments are **not included in Git**. A fresh clone needs these regenerated or restored before reproducing the experiments.
+Small aggregate CSVs and plots are in `results/postfilter_*`. Large generated artifacts are under ignored `data/`; the benchmark uses `data/benchmarks/postfilter/<model>/`. Datasets, vectors, raw results, indexes, model caches, `data.zip`, and local environments are **not included in Git**. Restore the shared checkpoint before reproducing experiments.

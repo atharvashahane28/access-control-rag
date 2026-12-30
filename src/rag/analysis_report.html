@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Step 12 · Permission-aware RAG</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f4;color:#173248;font:15px/1.5 system-ui,sans-serif}main{max-width:1210px;margin:auto;padding:28px 4vw 50px}header{background:#102d3e;color:white;padding:28px 4vw}header>div{max-width:1100px;margin:auto}h1{font-size:clamp(25px,4vw,40px);letter-spacing:-1px;line-height:1.2;margin:14px 0}h2{letter-spacing:-.5px;font-size:21px;margin:0}p{margin:7px 0 16px}header p{color:#d7e4e7;margin-bottom:0}strong{color:#f6cb8e;letter-spacing:2px;font-size:13px}.controls{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:20px}label,th{font-size:12px;color:#526570;font-weight:650}select{display:block;min-width:145px;font:inherit;font-size:14px;border:1px solid #aabbbe;padding:9px;background:white;border-radius:5px;color:#173248}section{padding:22px 24px;background:white;border:1px solid #dce3e1;border-radius:10px;margin-bottom:18px;overflow:auto}section p,footer{color:#506572;font-size:14px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{text-align:right;padding:10px 9px;border-bottom:1px solid #e6eceb}td:first-child,th:first-child{text-align:left}tbody tr:hover{background:#eff6f4}.chart{min-width:185px;width:30%}svg{display:block;width:100%;height:23px}.warn{background:#ffebc6;color:#6c411f;padding:10px 15px;margin-bottom:18px;border-radius:5px}.yes{color:#006c5b;font-weight:bold}.no{color:#ad4a24}a{color:#096d62}small{color:#506572}footer{max-width:950px}button{font:inherit;border:0;color:#08655b;background:#e0f0ea;padding:6px 12px;border-radius:5px;cursor:pointer} @media print{section{break-inside:avoid}header{background:white;color:black}header p,strong{color:black}}
+</style>
+<header><div><strong id="tag"></strong><h1>How much answer quality does retrieval cost?</h1><p id="intro"></p></div></header>
+<main><div id="notice"></div>
+<div class="controls">
+<label>Score policy<select id="policy"><option value="adjusted">Adjusted</option><option value="raw">Raw judge</option></select></label>
+<label>Breakdown<select id="dim"></select></label><label>Subset<select id="subset"></select></label>
+</div>
+<section><h2>Primary outcome &nbsp; Answer agreement</h2>
+<p>Compared with Qwen using exact permitted retrieval. Full agreement includes reused answers. Select Context and Changed to isolate different passages. The interval is for mean score on a 0 to 2 scale. Agreement does not establish factual correctness.</p><div id="primary"></div></section>
+<section><h2>01 &nbsp; Exploratory correctness loss</h2><p id="explain"></p><div id="loss"></div><small>Green means improvement. Orange means loss. The dashed line marks zero. The scale adapts to each selection.</small></section>
+<section><h2>02 &nbsp; Retrieved evidence and answer behavior</h2><p>Overlap measures recovery of the exact top five. Recall measures recovery of permitted relevant labels. Agreement compares answers by meaning, regardless of correctness.</p><div id="quality"></div></section>
+<section><h2>03 &nbsp; Scoring coverage</h2><p>U means insufficient gold evidence. Error counts include any failed metric for that row. Order flips count only distinct, valid comparisons in both orders.</p><div id="audit"></div></section>
+<section><h2>04 &nbsp; Retrieval cost and exploratory correctness</h2><p id="costdesc"></p><label id="costlabel">Independent access filter<select id="level"><option>low</option><option>medium</option><option>high</option></select></label><div id="cost"></div></section>
+<footer><b>How to read this report</b><p>Each row compares the same question and user across systems. Each mean gives equal weight to included pairs. A subgroup with fewer than two scored users in any included access level has no interval. Sparse groups can give unstable or zero-width intervals. Changed contexts include reorderings. Context and length filters select different pairs for different strategies. Exact search has no self-agreement score.</p>
+<p>Access groups contain different questions. Compare in-department questions across levels for a more consistent mix. Results describe this balanced sample and cannot establish a causal access effect. The cost panel always uses adjusted outcomes and its own filter.</p>
+<a href="summary.csv">Summary CSV</a> · <a href="meta.json">Run metadata</a> · <a id="plot">Loss figure</a> · <a id="overlap">Overlap figure</a></footer></main>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id), sim=data.label==="SIMULATED";
+const fmt=v=>v==null?"—":v.toFixed(3), pct=v=>v==null?"—":(100*v).toFixed(1)+"%", name=s=>s.replaceAll("_"," ");
+const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+$("tag").textContent=data.label+"   /   STEP 12     •     PERMISSION-AWARE RAG";
+$("intro").textContent=data.n+" pairs   ·   "+data.users+" users   ·   Exact reference and six retrieval settings";
+if(sim)$("notice").innerHTML='<div class="warn"><b>Simulation only.</b> Pair assignments are real. All outcome, retrieval and cost values are invented to test the analysis. Do not cite these as findings.</div>';
+$("overlap").href=data.label+"_overlap.png";$("plot").href=data.label+"_loss.png";
+function options(id,vals){$(id).replaceChildren(...vals.map(v=>new Option(name(v),v)))}
+options("dim",[...new Set(data.rows.map(r=>r.dimension))]);
+function table(id,heads,rows){$(id).innerHTML="<table><thead><tr>"+heads.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+rows.map(row=>"<tr>"+row.map(v=>"<td>"+v+"</td>").join("")+"</tr>").join("")+"</tbody></table>"}
+function refresh(){
+ const rows=data.rows.filter(r=>r.mode===$("policy").value&&r.dimension===$("dim").value&&r.group===$("subset").value);
+ const a=rows.filter(r=>r.source!=="reference"), max=Math.max(.01,...a.flatMap(r=>[r.lo,r.hi,r.loss].map(Math.abs)));
+ const pos=x=>50+46*x/max;
+ function chart(r){let color=r.loss>0?"#be542d":"#08786c";return '<div class="chart"><svg viewBox="0 0 100 10" preserveAspectRatio="none"><path stroke="#84939b" stroke-width=".45" stroke-dasharray="1 1" d="M50 0V10"/>'+(r.lo==null?'':'<path stroke="'+color+'" stroke-width="1.4" d="M'+pos(r.lo)+' 5 H'+pos(r.hi)+'"/>')+(r.loss==null?'':'<circle cx="'+pos(r.loss)+'" cy="5" r="2.1" fill="'+color+'"/>')+'</svg></div>'}
+ $("explain").textContent="Reference minus strategy, in points on a 0–2 scale. Positive means worse. "+data.confidence+" intervals use "+data.draws+" user bootstrap draws within access levels. Only pairs with two valid scores count.";
+ table("primary",["Setting","Full","Partial","Disagree","Full rate","Mean","95% interval"],a.map(r=>[esc(name(r.source)),r.full,r.partial,r.disagree,r.agreement_n?pct(r.full/r.agreement_n):"n/a",fmt(r.agreement),r.agreement_lo==null?"n/a":fmt(r.agreement_lo)+" to "+fmt(r.agreement_hi)]));
+ table("loss",["Setting","Scored / pairs","Scored users","Exact","Strategy","Loss","±"+max.toFixed(3)+" pts","Interval"],a.map(r=>[esc(name(r.source)),r.scored+"/"+r.n,r.scored_users,fmt(r.reference),fmt(r.quality),"<b>"+fmt(r.loss)+"</b>",chart(r),r.lo==null?"—":fmt(r.lo)+" to "+fmt(r.hi)]));
+ table("quality",["Setting","Overlap","Recall","Changed","Worse","Abstained","Grounding","Agreement"],rows.map(r=>[esc(name(r.source)),pct(r.overlap),pct(r.recall),r.changed_count,pct(r.worse),pct(r.abstention),fmt(r.grounding),fmt(r.agreement)]));
+ table("audit",["Setting","Pairs","U","Error rows","Policy edits","Agreement n","Order flips"],rows.map(r=>[esc(name(r.source)),r.n,r.insufficient,r.error_rows,r.overrides,r.agreement_n,r.valid_orders?r.flips+"/"+r.valid_orders:"—"]));
+}
+function subset(){options("subset",[...new Set(data.rows.filter(r=>r.dimension===$("dim").value).map(r=>r.group))].sort());refresh()}
+function meter(v,a,k){return '<div style="min-width:90px;background:linear-gradient(90deg,#d7eee9 '+(100*v/Math.max(...a.map(r=>r[k])))+'%,transparent 0);padding:2px 5px">'+fmt(v)+'</div>'}
+function costs(){
+ if(!data.costs.length){$("costlabel").hidden=true;$("costdesc").textContent="Awaiting comparable timing and memory data from a single session.";return}
+ const a=data.costs.filter(r=>r.access_level===$("level").value).sort((a,b)=>a.p50_ms-b.p50_ms);
+ if(a[0].margin==null){
+ $("costdesc").textContent="Median and tail retrieval times from one CPU session. Exploratory adjusted correctness loss on "+a[0].common_n+" jointly scorable pairs. No quality cutoff was set.";
+ table("cost",["Setting","Loss","Median ms","p95 ms","Memory MiB"],a.map(r=>[esc(name(r.source)),fmt(r.common_loss),meter(r.p50_ms,a,"p50_ms"),fmt(r.p95_ms),meter(r.memory_mib,a,"memory_mib")]));
+ return
+ }
+ $("costdesc").textContent="All systems use the same "+(a[0].common_n||0)+" scorable pairs in this level. The target is mean adjusted loss at most "+a[0].margin+" points. This descriptive screen does not prove equivalence.";
+ table("cost",["Setting","Loss","Median ms","p95 ms","Memory MiB","Within target"],a.map(r=>[esc(name(r.source)),fmt(r.common_loss),meter(r.p50_ms,a,"p50_ms"),fmt(r.p95_ms),meter(r.memory_mib,a,"memory_mib"),r.common_n?(r.within_margin?'<span class="yes">Yes</span>':'<span class="no">No</span>'):"—"]));
+}
+$("policy").onchange=refresh;$("dim").onchange=subset;$("subset").onchange=refresh;$("level").onchange=costs;subset();costs();
+</script></html>
