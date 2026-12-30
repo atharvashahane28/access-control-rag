@@ -57,7 +57,7 @@ Status values: Not started / In progress / Done / Skipped.
 | 4 | Assign questions to users | Done | Nov 16, 2026. Test workload in `src/organization.py`; development workload added Nov 29 in `src/postfilter.py`. |
 | 5 | Build the exact reference | Done | Nov 16, 2026 (test); Nov 29 (development). `src/reference.py`, `results/permitted_reference.md`. |
 | 6 | Implement the three strategies | Done | Post-filtering done Nov 29 (`src/postfilter*.py`, `tests/test_postfilter.py`). Per-role indexes done Dec 22 (`src/per_role.py`, `tests/test_per_role.py`). In-search filtering done Dec 23 (`src/in_search.py`, `tests/test_in_search.py`). |
-| 7 | Run retrieval experiments | In progress | Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). Still to do: time all three strategies in one session. |
+| 7 | Run retrieval experiments | Done | Dec 27, 2026. Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). All strategies timed together in `results/timing_test.md` (`src/timing.py`, `tests/test_timing.py`). |
 | 8 | Checkpoint: review retrieval results | Done | Dec 24, 2026. Findings in `results/retrieval_summary.md`; operating points in `results/operating_points.json` (`src/operating_points.py`, `tests/test_operating_points.py`). |
 | 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
 | 10 | Generate answers | In progress | Verified 600 pairs, 4,200 contexts and 1,077 distinct generation calls. |
@@ -80,7 +80,8 @@ Status values: Not started / In progress / Done / Skipped.
 - **Restore the shared checkpoint before running anything.** Follow `SETUP.md`: download `access-control-rag-checkpoint-2026-12-15.zip` from the team Drive (link shared privately), check its SHA-256, copy only its `data/` folder into the clone, install `requirements-cpu.txt` in a Python 3.13 `.venv`, then run the tests (all should pass) and `python -m src.postfilter_audit`. Saved files check the FAISS and NumPy versions, so use the pinned environment.
 - **Do not rerun** `src.embed`, `src.organization`, `src.reference` or `src.postfilter --stage all --force`. They regenerate or replace the shared outputs.
 - **Memory** is measured for all three strategies; see the facts below. Post-filtering and in-search filtering use the same shared index.
-- **Do not compare latencies between strategies yet.** Post-filtering was timed on a different machine. Runs on one machine also varied (per-role efSearch 32 on dev: p50 0.33 ms, then 0.21 ms; in-search efSearch 128: 0.62 ms on dev, 0.99 ms on test), so time all three strategies in one session on one machine.
+- **Compare latencies only with `results/timing_test.md`.** The separate reports of each strategy, and the p50 columns in the facts tables below, come from different machines and sessions.
+- **Costs for Step 12:** `results/retrieval_costs.csv` has speed and memory for exact search and the six operating points, in the format `src.rag.analysis --costs` reads. `python -m src.timing --session cslab --report` rewrites it; the session's raw timings are local (`data/benchmarks/timing/`).
 - **Per-role and in-search outputs are local** (`data/benchmarks/per_role/`, about 4 GB, and `data/benchmarks/in_search/`) and are not in the Dec 15 checkpoint. Recreate them with `python -m src.per_role --stage <stage>` (`build`, `dev`, `test`, `memory`, `report`), then `python -m src.in_search --stage <stage>` (`dev`, `test`, `report`).
 - **Using the operating points:** `permitted_passages(name, workload_id)` in `src.operating_points` returns the saved top 5 passage IDs. It needs the saved test results of all three strategies under `data/benchmarks/`; the in-search and per-role ones are not in the Dec 15 checkpoint. To change a setting, edit `operating_points:` in `configs/config.yaml` and run `python -m src.operating_points`.
 - **Python version:** the pinned environment uses Python 3.13.6. Older notes for the WSL `env` and the CSLab clone are out of date for retrieval work.
@@ -167,6 +168,22 @@ Status values: Not started / In progress / Done / Skipped.
 - At the same efSearch it beats post-filtering, because it can keep any permitted passage it meets, not only those in the final candidate list. Low-access users still lose most.
 - Memory: the shared index (183.9 MiB of RAM) plus a filter of 7,200 bytes per user.
 
+**Shared timing facts (test set; 700 pairs, 5 rounds, one thread of an AMD EPYC 7453, reserved machine):**
+
+| Method | p50 low / med / high | RAM to serve all users |
+|---|---|---:|
+| Exact search, one prebuilt index per user | 0.32 / 1.90 / 7.23 ms | 7,225 MiB (calculated) |
+| Post-filtering 5, 32 | 0.17 / 0.19 / 0.19 ms | 185 MiB |
+| Post-filtering 500, 512 | 1.66 / 1.67 / 1.65 ms | 185 MiB |
+| In-search 32 | 0.15 / 0.16 / 0.16 ms | 185 MiB |
+| In-search 128 | 0.49 / 0.50 / 0.48 ms | 185 MiB |
+| Per-role 8 | 0.05 / 0.10 / 0.10 ms | 3,863 MiB |
+| Per-role 32 | 0.08 / 0.20 / 0.21 ms | 3,863 MiB |
+
+- At the near-exact settings, in-search filtering is about 3.4 times faster than post-filtering with the same memory. Per-role indexes are fastest but use 21 times the memory.
+- Exact search is faster than both near-exact shared-index strategies for low-access users and slowest for high-access users.
+- Post-filtering and in-search memory includes one permission bit per passage and user. Exact search memory counts each user's permitted vectors separately, as they were timed.
+
 **Notes for later steps:**
 
 - **Step 7:** keep two recall measures with separate names: overlap with the exact permitted top 5, and recall of permitted relevance labels. Report per cell; pairs share users and questions, so they are not independent.
@@ -207,7 +224,7 @@ Steps 0 to 8 are the **retrieval half**. Steps 9 to 12 are the **answer half**. 
 
 ---
 
-### Step 7: Run retrieval experiments (in progress)
+### Step 7: Run retrieval experiments (done)
 
 **What it involves:** Every strategy on every pair across a range of settings.
 
@@ -388,6 +405,7 @@ Record every choice here so it is not re-decided.
 | Dec 27, 2026 | Expand Step 10 to 600 pairs before generation. Preserve the original 300 as IDs 0–299 and append 300 unseen questions. | Few in-search results differed from the reference. Extra pairs improve coverage without selecting individual cases by outcome. |
 | Dec 27, 2026 | Step 11.4 preserves raw and adjusted Phi-4 scores, order checks and resumable checkpoints. Step 12 compares strategies with the exact reference within pairs and resamples users within access levels. | Keep simulated outcomes separate from test results. Agree on the cost comparison margin before examining test scores. |
 | Dec 24, 2026 | **Step 8 operating points** (lossy, near-exact): post-filtering `c5_ef32`, `c500_ef512`; in-search `ef32`, `ef128`; per-role `ef8`, `ef32`. Lossy is the cheapest setting tried; near-exact is the dev-selected setting. | One simple rule for all strategies that does not use test results. |
+| Dec 27, 2026 | **Shared timing run:** all 16 settings plus exact search, timed in one session on a reserved CSLab CPU machine; 5 rounds in random order, one thread, same 700 pairs, warm-up and repeats as before. Report the median round. | Same machine and moment for every strategy; rounds show how much timings vary. |
 
 ## 7. Open questions
 

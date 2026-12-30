@@ -82,6 +82,7 @@ Completed stages refuse replacement without `--force`; `all` can reuse a validat
 | [Per-role test benchmark](results/per_role_test.md) | Accuracy, latency and memory of one index per role |
 | [In-search test benchmark](results/in_search_test.md) | Accuracy, latency and memory of filtering inside the search |
 | [Retrieval findings](results/retrieval_summary.md) | Comparison of the three strategies and the settings used for the answer experiments |
+| [Shared timing run](results/timing_test.md) | Speed of every strategy and exact search, measured in one session |
 | [Audit summary](results/postfilter_audit.json) | Independent checks of all saved outputs |
 | [Organization](results/organization_summary.md) | Roles, users, permissions, and workload counts |
 | [Permitted reference](results/permitted_reference.md) | Exact-search retrieval baseline |
