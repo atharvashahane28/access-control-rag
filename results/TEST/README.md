@@ -28,7 +28,11 @@ On 600 pairs, in-search ef128 had 598 full agreements, one partial match and one
 
 Each tradeoffs.csv agreement column counts full matches out of 600. Raw and adjusted results are shown in both orders. The adjusted primary comparison uses the frozen policy including identical-answer handling. Of 3,600 comparisons, 3,089 reused the reference because passages were identical. Of the 511 remaining comparisons, 351 got full credit. Changed subsets vary by setting. Among 451 rows with distinct orders, 75 adjusted decisions and 86 raw decisions changed when reversed. These are rows, not independent calls. The ordering of the six settings by full matches held in all four views.
 
-Use the context and sensitivity filters for changed passages and changed passages without a length cap hit on either side. Capped answers affect 77 of 511 changed comparisons. The uncapped filter selects on output length. Semantic agreement does not establish correctness. Correctness and grounding are secondary. Six failed grounding tasks affect 29 rows. Missing scores are excluded per metric.
+Use the context and sensitivity filters for changed passages and changed passages without a length cap hit on either side. Capped answers affect 77 of 511 changed comparisons. The uncapped filter selects on output length. Semantic agreement does not establish correctness.
+
+The correctness audit found positive credit for 62 distinct bare refusals (213 records including reuse). Do not use correctness to rank strategies. In a separate sensitivity check, withholding full agreement from all 12 matches with only one refusal flag leaves the ranking unchanged (339/511 matches on changed contexts). These checks preserve the frozen scores.
+
+Six failed grounding tasks affect 29 rows. Missing scores are excluded per metric.
 
 For changed contexts, excluding either-side cap hits left 434 comparisons. Mean agreement for lossy in-search moved from 1.571 to 1.533, post-filtering from 1.518 to 1.531 and per-role from 1.432 to 1.466. The first two conditional means are very close. This subset is selected by answer length. The human calibration used only 25 cases per dimension and did not independently validate grounding.
 

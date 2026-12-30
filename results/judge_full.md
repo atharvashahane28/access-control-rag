@@ -12,7 +12,7 @@ Use the Professional account. Open `11_full_judging_600.ipynb` in `CSC2508 - Acc
 
 1. **CPU input check.** Leave both switches off. Section 1 verifies the frozen sample in `10 - Answer generation/600 pairs/inputs` and the separate private `inputs/gold.json` in Step 11.4. Expect 600 pairs.
 2. **CPU planning.** After Step 10 finishes and syncs, section 2 verifies the context bundle, generation code version, pair checkpoints, answers and manifest. Missing or inconsistent artifacts stop the notebook. Record the actual number of distinct tasks by metric before reserving compute. Allow at most one extra call per distinct correctness task.
-3. **Future scoring.** After checking calibration and budget, use one fresh BF16 GPU with at least 34 GiB free. Set CALIBRATION_REVIEWED and RUN_JUDGE to True in section 1, then run sections 1–3. Use one writer. After an interruption rerun with the same inputs. Valid checkpoints are reused. A corrupt checkpoint or oversized prompt stops the run for investigation. Never truncate evidence silently.
+3. **Reproducing the full run.** After checking calibration and budget, use one fresh BF16 GPU with at least 34 GiB free. Set CALIBRATION_REVIEWED and RUN_JUDGE to True in section 1, then run sections 1–3. Use one writer. After an interruption rerun with the same inputs. Valid checkpoints are reused. A corrupt checkpoint or oversized prompt stops the run for investigation. Never truncate evidence silently.
 4. **CPU review.** After Drive syncs, disconnect the GPU. Start a fresh CPU session with both switches off. Run sections 1–2, set VERIFY_FINISHED to True in section 4 and run that section. Verification compares the saved tables and manifests without loading the model.
 
 ## Interpretation
