@@ -9,10 +9,12 @@
 <label>Score policy<select id="policy"><option value="adjusted">Adjusted</option><option value="raw">Raw judge</option></select></label>
 <label>Breakdown<select id="dim"></select></label><label>Subset<select id="subset"></select></label>
 </div>
-<section><h2>01 &nbsp; Correctness loss</h2><p id="explain"></p><div id="loss"></div><small>Green means improvement. Orange means loss. The dashed line marks zero. The scale adapts to each selection.</small></section>
+<section><h2>Primary outcome &nbsp; Answer agreement</h2>
+<p>Compared with Qwen using exact permitted retrieval. Full agreement includes reused answers. Select Context and Changed to isolate different passages. The interval is for mean score on a 0 to 2 scale. Agreement does not establish factual correctness.</p><div id="primary"></div></section>
+<section><h2>01 &nbsp; Exploratory correctness loss</h2><p id="explain"></p><div id="loss"></div><small>Green means improvement. Orange means loss. The dashed line marks zero. The scale adapts to each selection.</small></section>
 <section><h2>02 &nbsp; Retrieved evidence and answer behavior</h2><p>Overlap measures recovery of the exact top five. Recall measures recovery of permitted relevant labels. Agreement compares answers by meaning, regardless of correctness.</p><div id="quality"></div></section>
 <section><h2>03 &nbsp; Scoring coverage</h2><p>U means insufficient gold evidence. Error counts include any failed metric for that row. Order flips count only distinct, valid comparisons in both orders.</p><div id="audit"></div></section>
-<section><h2>04 &nbsp; Retrieval cost at a shared quality target</h2><p id="costdesc"></p><label id="costlabel">Independent access filter<select id="level"><option>low</option><option>medium</option><option>high</option></select></label><div id="cost"></div></section>
+<section><h2>04 &nbsp; Retrieval cost and exploratory correctness</h2><p id="costdesc"></p><label id="costlabel">Independent access filter<select id="level"><option>low</option><option>medium</option><option>high</option></select></label><div id="cost"></div></section>
 <footer><b>How to read this report</b><p>Each row compares the same question and user across systems. Each mean gives equal weight to included pairs. A subgroup with fewer than two scored users in any included access level has no interval. Sparse groups can give unstable or zero-width intervals. Changed contexts include reorderings. Context and length filters select different pairs for different strategies. Exact search has no self-agreement score.</p>
 <p>Access groups contain different questions. Compare in-department questions across levels for a more consistent mix. Results describe this balanced sample and cannot establish a causal access effect. The cost panel always uses adjusted outcomes and its own filter.</p>
 <a href="summary.csv">Summary CSV</a> · <a href="meta.json">Run metadata</a> · <a id="plot">Loss figure</a> · <a id="overlap">Overlap figure</a></footer></main>
@@ -33,6 +35,7 @@ function refresh(){
  const pos=x=>50+46*x/max;
  function chart(r){let color=r.loss>0?"#be542d":"#08786c";return '<div class="chart"><svg viewBox="0 0 100 10" preserveAspectRatio="none"><path stroke="#84939b" stroke-width=".45" stroke-dasharray="1 1" d="M50 0V10"/>'+(r.lo==null?'':'<path stroke="'+color+'" stroke-width="1.4" d="M'+pos(r.lo)+' 5 H'+pos(r.hi)+'"/>')+(r.loss==null?'':'<circle cx="'+pos(r.loss)+'" cy="5" r="2.1" fill="'+color+'"/>')+'</svg></div>'}
  $("explain").textContent="Reference minus strategy, in points on a 0–2 scale. Positive means worse. "+data.confidence+" intervals use "+data.draws+" user bootstrap draws within access levels. Only pairs with two valid scores count.";
+ table("primary",["Setting","Full","Partial","Disagree","Full rate","Mean","95% interval"],a.map(r=>[esc(name(r.source)),r.full,r.partial,r.disagree,r.agreement_n?pct(r.full/r.agreement_n):"n/a",fmt(r.agreement),r.agreement_lo==null?"n/a":fmt(r.agreement_lo)+" to "+fmt(r.agreement_hi)]));
  table("loss",["Setting","Scored / pairs","Scored users","Exact","Strategy","Loss","±"+max.toFixed(3)+" pts","Interval"],a.map(r=>[esc(name(r.source)),r.scored+"/"+r.n,r.scored_users,fmt(r.reference),fmt(r.quality),"<b>"+fmt(r.loss)+"</b>",chart(r),r.lo==null?"—":fmt(r.lo)+" to "+fmt(r.hi)]));
  table("quality",["Setting","Overlap","Recall","Changed","Worse","Abstained","Grounding","Agreement"],rows.map(r=>[esc(name(r.source)),pct(r.overlap),pct(r.recall),r.changed_count,pct(r.worse),pct(r.abstention),fmt(r.grounding),fmt(r.agreement)]));
  table("audit",["Setting","Pairs","U","Error rows","Policy edits","Agreement n","Order flips"],rows.map(r=>[esc(name(r.source)),r.n,r.insufficient,r.error_rows,r.overrides,r.agreement_n,r.valid_orders?r.flips+"/"+r.valid_orders:"—"]));
@@ -42,6 +45,11 @@ function meter(v,a,k){return '<div style="min-width:90px;background:linear-gradi
 function costs(){
  if(!data.costs.length){$("costlabel").hidden=true;$("costdesc").textContent="Awaiting comparable timing and memory data from a single session.";return}
  const a=data.costs.filter(r=>r.access_level===$("level").value).sort((a,b)=>a.p50_ms-b.p50_ms);
+ if(a[0].margin==null){
+ $("costdesc").textContent="Median and tail retrieval times from one CPU session. Exploratory adjusted correctness loss on "+a[0].common_n+" jointly scorable pairs. No quality cutoff was set.";
+ table("cost",["Setting","Loss","Median ms","p95 ms","Memory MiB"],a.map(r=>[esc(name(r.source)),fmt(r.common_loss),meter(r.p50_ms,a,"p50_ms"),fmt(r.p95_ms),meter(r.memory_mib,a,"memory_mib")]));
+ return
+ }
  $("costdesc").textContent="All systems use the same "+(a[0].common_n||0)+" scorable pairs in this level. The target is mean adjusted loss at most "+a[0].margin+" points. This descriptive screen does not prove equivalence.";
  table("cost",["Setting","Loss","Median ms","p95 ms","Memory MiB","Within target"],a.map(r=>[esc(name(r.source)),fmt(r.common_loss),meter(r.p50_ms,a,"p50_ms"),fmt(r.p95_ms),meter(r.memory_mib,a,"memory_mib"),r.common_n?(r.within_margin?'<span class="yes">Yes</span>':'<span class="no">No</span>'):"—"]));
 }

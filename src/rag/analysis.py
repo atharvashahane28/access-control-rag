@@ -113,7 +113,9 @@ def describe(g, settings, seed):
     orders = g[g.distinct_orders & g.agreement.notna() & g.reverse.notna()]
     agree_lo, agree_hi = interval(g.assign(loss=g.agreement), settings, seed)
     abstain_lo, abstain_hi = interval(g.assign(loss=g.abstention_delta), settings, seed)
-    return dict(n=len(g), users=g.user_id.nunique(), scored=len(valid),
+    observed = g.agreement.dropna()
+    return dict(full=int(observed.eq(2).sum()), partial=int(observed.eq(1).sum()),
+                disagree=int(observed.eq(0).sum()), n=len(g), users=g.user_id.nunique(), scored=len(valid),
                 scored_users=valid.user_id.nunique(), loss=valid.loss.mean(), lo=low, hi=high,
                 reference=valid.ref_correctness.mean(), quality=valid.correctness.mean(),
                 worse=valid.loss.gt(0).mean(), better=valid.loss.lt(0).mean(),
@@ -164,7 +166,8 @@ def cost_table(x, costs, margin, simulated):
                                              common_loss=("loss", "mean")).reset_index()
     result = costs.merge(shared, how="left", on=keys, validate="one_to_one")
     result["margin"] = margin
-    result["within_margin"] = result.common_loss.le(margin) & result.common_n.gt(0)
+    result["within_margin"] = (result.common_loss.le(margin) & result.common_n.gt(0)
+                               if margin is not None else None)
     return result
 
 
@@ -176,9 +179,12 @@ def main():
     choice.add_argument("--simulate", action="store_true")
     choice.add_argument("--run", type=Path, help="Verified Step 11.4 run directory")
     parser.add_argument("--costs", type=Path)
+    parser.add_argument("--timings", type=Path, help="Shared pooled test timing summary")
     parser.add_argument("--margin", type=float)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.timings and (args.simulate or not args.costs):
+        parser.error("--timings requires verified scores and --costs")
     results = cfg["paths"]["results_dir"]
     path = results / "answer_sample.csv"
     sample = pd.read_csv(path, keep_default_na=False)
@@ -209,10 +215,11 @@ def main():
         inputs.update(scores=digest(scores), operating_points=digest(points),
                       manifest=digest(args.run / "scores_meta.json"))
         label = "TEST"
+        settings = {k: settings[k] for k in ("bootstrap_draws", "confidence")}
         if args.costs:
             margin = args.margin
-            if margin is None or not 0 <= margin <= 2:
-                parser.error("Specify a pre-agreed --margin in [0,2] with --costs")
+            if margin is not None and not 0 <= margin <= 2:
+                parser.error("Optional pre-agreed margin must be in [0,2]")
             costs = pd.read_csv(args.costs)
             inputs["costs"] = digest(args.costs)
     k = cfg["retrieval"]["k"]
@@ -231,10 +238,17 @@ def main():
     summary.to_csv(out / "summary.csv", index=False)
     if cost is not None:
         cost.to_csv(out / "costs.csv", index=False)
+    if args.timings:
+        from src.rag.tradeoffs import publish
+        publish(df, cost, pd.read_csv(args.timings), out, cfg["seed"])
+        inputs["timings"] = digest(args.timings)
+        settings.update(contrast_draws=20000, contrast_family_alpha=0.05)
     from src.rag.analysis_report import render
     render(out, summary, cost, label, settings, sample)
     code = {n: digest(Path(__file__).with_name(n)) for n in
             ["analysis.py", "analysis_demo.py", "analysis_report.py", "analysis_report.html"]}
+    if args.timings:
+        code["tradeoffs.py"] = digest(Path(__file__).with_name("tradeoffs.py"))
     metadata = dict(provenance=label, seed=cfg["seed"], settings=settings, inputs=inputs,
                     code=code, margin=margin if cost is not None else None,
                     rows=len(df), files={p.name: digest(p) for p in out.iterdir()})

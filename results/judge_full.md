@@ -2,7 +2,7 @@
 
 ## Current status
 
-Step 11.4 freezes microsoft/phi-4 with rubric 2.1. See the [development findings](judge_human_calibration.md). Use answer agreement as the primary automated measure and correctness as exploratory. No test scores are claimed. The two switches remain off by default.
+Step 11.4 freezes microsoft/phi-4 with rubric 2.1. See the [development findings](judge_human_calibration.md). Use answer agreement as the primary automated measure and correctness as exploratory. [Step 12](TEST/README.md) reports the completed held-out evaluation. The two switches remain off by default.
 
 The notebook uses the same model revision as calibration. The correctness rule, parser, single retry and conflict handling come from the frozen retest module. The shared inference engine allows up to 384 output tokens for all metrics. The other three prompts retain v2.0 wording and have no retries. Their development decisions were reused from the original 256-token run. A rubric or code change creates a separate checkpoint directory.
 

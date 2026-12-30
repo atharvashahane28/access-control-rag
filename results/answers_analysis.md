@@ -2,6 +2,8 @@
 
 Run on CPU from the repository root with the pinned environment. No Colab runtime, model weights or API calls are needed. Use a new output folder for each run. Outputs are private by default when written under data/.
 
+**[Verified held-out findings](TEST/README.md)** use the real Qwen outputs, Phi-4 2.1 scores and shared CPU timings. The separate demonstration below is for software checks only.
+
 ## Interpretation after calibration
 
 Use primary-order answer agreement for the main automated quality comparison. Treat correctness loss and any cost conclusions based on it as exploratory. Report missingness and order effects. See the [development calibration](judge_human_calibration.md).
@@ -38,12 +40,12 @@ Open index.html locally. The frozen assignments are real. All retrieval metrics,
 First verify the completed scoring run in the judging notebook. Use the tracked results/operating_points.json and restore the private run's scores.csv and scores_meta.json under data/rag/verified_judge. Then run
 
 ```powershell
-.\.venv\Scripts\python.exe -m src.rag.analysis --run data/rag/verified_judge --out data/rag/TEST/analysis12
+.\.venv\Scripts\python.exe -m src.rag.analysis --run data/rag/verified_judge --costs results/retrieval_costs.csv --timings results/timing_test_summary.csv --out data/rag/TEST/analysis12
 ```
 
 The reader checks the score table hash and counts, rejects simulated inputs, verifies the seven sources and aligns every sample and workload ID, question, user, access level and type. It rejects malformed scores and duplicate rows. No simulation fills missing data. If costs are absent, only the cost panel is disabled.
 
-To add cost comparisons, supply --costs pointing to a CSV and --margin in correctness points. Agree on this threshold before inspecting test scores. The cost CSV requires one row for each source and access level including reference. Use columns session,source,access_level,p50_ms,p95_ms,memory_mib. Supply one shared timing session with consistent hardware, memory definition, thread count, workload and warmup policy. Keep the original measurements and record their provenance. Do not combine separate timing reports. The simulated 0.10 tolerance is illustrative only.
+To add cost comparisons, supply --costs pointing to a CSV and optionally --margin in correctness points only when agreed before inspecting test scores. Otherwise omit the threshold to report costs descriptively. The cost CSV requires one row for each source and access level including reference. Use columns session,source,access_level,p50_ms,p95_ms,memory_mib. Supply one shared timing session with consistent hardware, memory definition, thread count, workload and warmup policy. Keep the original measurements and record their provenance. Do not combine separate timing reports. The simulated 0.10 tolerance is illustrative only.
 
 ## Statistical interpretation
 
@@ -53,6 +55,8 @@ To add cost comparisons, supply --costs pointing to a CSV and --margin in correc
 - Pointwise 95% percentile intervals use 2,000 seeded bootstrap draws. Within each access level resample scored users with replacement, keeping their scored questions together and matching strategy and reference throughout. Recompute the pair-weighted mean in each level, retaining observed scorable level weights. Omit intervals when an included level has fewer than two scored users. Sparse or constant cells can give unstable or degenerate intervals. No multiple-comparison adjustment or population-level inference is implied.
 - The 600 questions are unique. Users recur. Access levels have different question mixes. Compare in-department questions across access levels as a sensitivity check. Differences are descriptive. The design does not isolate the causal effect of permissions.
 - The cost panel uses adjusted scores on pairs scorable for all seven systems within each access level. Compare p50 and p95 retrieval latency and memory at a common maximum mean loss. The screen uses point estimates only. Meeting a threshold does not establish statistical equivalence. Do not select new operating points from test outcomes.
+
+With --timings, the held-out analysis also exports tradeoffs.csv, tradeoffs.png and paired_full_rate_differences.csv. It checks that pooled timings match the access-level medians, then compares full agreement in 20,000 paired user bootstrap draws with a Bonferroni adjustment for all 15 contrasts. The pointwise intervals below apply to summary.csv.
 
 ## Outputs
 

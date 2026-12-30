@@ -62,7 +62,7 @@ Status values: Not started / In progress / Done / Skipped.
 | 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
 | 10 | Generate answers | Done | Verified 600 pairs, 4,200 contexts and 1,077 distinct generation calls. |
 | 11 | Judge the answers | Done | [Calibration findings](results/judge_human_calibration.md) recorded. [Step 11.4](results/judge_full.md) freezes Phi-4 rubric 2.1. All 4,107 tasks completed. Six invalid grounding tasks require explicit missingness reporting. |
-| 12 | Run the analyses | In progress | [CPU pipeline and dashboard](results/answers_analysis.md) include calibration reliability and paired generation diagnostics. Shared timing and test scores are available. Final analysis and interpretation remain. |
+| 12 | Run the analyses | Done | [Held-out findings and paired comparisons](results/TEST/README.md). Matched shared CPU timings to six settings and checked answer order and truncation sensitivity. |
 | 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |
 | 15 | Final checks and submission | Not started | |

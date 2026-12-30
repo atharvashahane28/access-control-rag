@@ -57,8 +57,22 @@ class AnalysisTests(unittest.TestCase):
         g.loss = np.nan
         self.assertTrue(np.isnan(interval(g, self.settings, 42)).all())
 
+    def test_test_contrasts(self):
+        from src.rag.tradeoffs import contrasts
+        df = self.checked(self.frame)
+        candidates = df[df.source.ne("reference")].copy()
+        candidates["adjusted_agreement"] = "2"
+        out = contrasts(candidates, 42)
+        self.assertEqual(len(out), 15)
+        self.assertTrue(out.full_rate_diff.eq(0).all())
+        candidates.iloc[0, candidates.columns.get_loc("adjusted_agreement")] = "ERROR"
+        with self.assertRaises(ValueError):
+            contrasts(candidates, 42)
+
     def test_cost_guard(self):
         x = paired(self.checked(self.frame), "adjusted", self.k)
+        ungraded = cost_table(x, self.costs.assign(session="shared"), None, False)
+        self.assertTrue(ungraded.within_margin.isna().all())
         table = cost_table(x, self.costs, .1, True)
         self.assertTrue(table.groupby("access_level").common_n.nunique().eq(1).all())
         self.assertTrue(table[table.source.eq("reference")].common_loss.eq(0).all())
