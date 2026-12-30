@@ -60,9 +60,9 @@ Status values: Not started / In progress / Done / Skipped.
 | 7 | Run retrieval experiments | Done | Dec 27, 2026. Done for post-filtering (`results/postfilter_dev.md`, `results/postfilter_test.md`), per-role indexes (`results/per_role_dev.md`, `results/per_role_test.md`) and in-search filtering (`results/in_search_dev.md`, `results/in_search_test.md`). All strategies timed together in `results/timing_test.md` (`src/timing.py`, `tests/test_timing.py`). |
 | 8 | Checkpoint: review retrieval results | Done | Dec 24, 2026. Findings in `results/retrieval_summary.md`; operating points in `results/operating_points.json` (`src/operating_points.py`, `tests/test_operating_points.py`). |
 | 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
-| 10 | Generate answers | In progress | Verified 600 pairs, 4,200 contexts and 1,077 distinct generation calls. |
-| 11 | Judge the answers | In progress | [Calibration findings](results/judge_human_calibration.md) recorded. [Step 11.4](results/judge_full.md) freezes Phi-4 rubric 2.1. Test scoring pending. |
-| 12 | Run the analyses | In progress | [CPU pipeline and dashboard](results/answers_analysis.md) tested on simulated scores. Verified test scores, comparable timing and an agreed quality margin are pending. |
+| 10 | Generate answers | Done | Verified 600 pairs, 4,200 contexts and 1,077 distinct generation calls. |
+| 11 | Judge the answers | Done | [Calibration findings](results/judge_human_calibration.md) recorded. [Step 11.4](results/judge_full.md) freezes Phi-4 rubric 2.1. All 4,107 tasks completed. Six invalid grounding tasks require explicit missingness reporting. |
+| 12 | Run the analyses | In progress | [CPU pipeline and dashboard](results/answers_analysis.md) include calibration reliability and paired generation diagnostics. Shared timing and test scores are available. Final analysis and interpretation remain. |
 | 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |
 | 15 | Final checks and submission | Not started | |

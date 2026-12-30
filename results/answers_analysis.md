@@ -6,9 +6,24 @@ Run on CPU from the repository root with the pinned environment. No Colab runtim
 
 Use primary-order answer agreement for the main automated quality comparison. Treat correctness loss and any cost conclusions based on it as exploratory. Report missingness and order effects. See the [development calibration](judge_human_calibration.md).
 
+## Calibration and generation diagnostics
+
+The CPU report uses the private v2.1 development decisions and a verified Step 10 generation folder. It never reads an active scoring directory. Keep the outputs separate from the simulated dashboard and the final Step 12 report. Use a fresh output directory.
+
+```sh
+python -m src.rag.reliability --decisions <private-retest-report>/decisions.csv --selection data/rag/calibration/selection.csv --generation <verified-step10-folder> --out data/rag/reliability
+python -m src.rag.reliability_report data/rag/reliability
+```
+
+Open index.html locally. The development tables report exact matches, nominal Cohen's kappa including U, linear weighted kappa for jointly numeric scores, and confusion matrices. The paired correctness gain uses v2.0 raw errors as misses. Bootstrap intervals resample synthetic users with all their questions. They do not measure variation across potential human reviewers. Kappa intervals omit undefined draws and include valid draw counts.
+
+For generation, compare the same question-user pairs and resample users within each access level. Positive abstention changes indicate more refusals. The three direct lossy contrasts use 10,000 draws and Bonferroni-adjusted percentile intervals. Treat them as exploratory. Changed-context subsets differ across methods. The uncapped sensitivity excludes comparisons where either answer hit the output cap, a selection on answer length. Preserve the full paired sample for primary reporting.
+
+After judging, summary.csv also includes intervals for answer agreement and abstention changes. Compare dimension=context, group=changed against dimension=sensitivity, group=changed_uncapped for each strategy and scoring mode.
+
 ## Drive layout
 
-Inside Step 12, keep the code snapshot in **Step 12 scripts**. Download and extract the ZIP in **SIMULATED - demo only** to open the offline dashboard. Keep the extracted files together. Only place reviewed reports from verified Step 11.4 scores in **TEST - verified results only**. Never copy the demonstration into a test run. The example margin belongs to the demonstration.
+The separate calibration and Qwen diagnostics ZIP contains aggregate tables and index.html without held-out judge scores. Extract it locally. Inside Step 12, keep the code snapshot in **Step 12 scripts**. Download and extract the ZIP in **SIMULATED - demo only** to open the offline dashboard. Keep the extracted files together. Only place reviewed reports from verified Step 11.4 scores in **TEST - verified results only**. Never copy the demonstration into a test run. The example margin belongs to the demonstration.
 
 ## Reproduce the demonstration
 
@@ -20,7 +35,7 @@ Open index.html locally. The frozen assignments are real. All retrieval metrics,
 
 ## Read real output after Step 11.4
 
-First verify the completed scoring run in the judging notebook. Restore the Step 8 operating_points.json under results/ and the private run's scores.csv and scores_meta.json under data/rag/verified_judge. Then run
+First verify the completed scoring run in the judging notebook. Use the tracked results/operating_points.json and restore the private run's scores.csv and scores_meta.json under data/rag/verified_judge. Then run
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.rag.analysis --run data/rag/verified_judge --out data/rag/TEST/analysis12

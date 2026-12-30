@@ -94,6 +94,10 @@ def paired(df, mode, k):
                                 ["empty", "short"], default="full")
     x["context"] = x.ordered_change.map({True: "changed", False: "unchanged"})
     ref = x[x.source.eq(REF)].set_index(KEY)
+    capped = x.generation_flags.fillna("").str.split("|", regex=False).map(
+        lambda flags: "possible_truncation" in flags)
+    x["either_capped"] = capped | x.sample_id.map(
+        capped[x.source.eq(REF)].set_axis(ref.index))
     for m in ["correctness", "grounding", "abstained"]:
         x["ref_"+m] = x.sample_id.map(ref[m])
     x["loss"] = x.ref_correctness - x.correctness
@@ -107,6 +111,8 @@ def describe(g, settings, seed):
     valid = g[g.loss.notna()]
     low, high = interval(g, settings, seed)
     orders = g[g.distinct_orders & g.agreement.notna() & g.reverse.notna()]
+    agree_lo, agree_hi = interval(g.assign(loss=g.agreement), settings, seed)
+    abstain_lo, abstain_hi = interval(g.assign(loss=g.abstention_delta), settings, seed)
     return dict(n=len(g), users=g.user_id.nunique(), scored=len(valid),
                 scored_users=valid.user_id.nunique(), loss=valid.loss.mean(), lo=low, hi=high,
                 reference=valid.ref_correctness.mean(), quality=valid.correctness.mean(),
@@ -116,6 +122,10 @@ def describe(g, settings, seed):
                 abstention_delta=g.abstention_delta.mean(), grounding=g.grounding.mean(),
                 grounding_loss=g.ground_loss.mean(), grounding_n=g.ground_loss.count(),
                 agreement=g.agreement.mean(), agreement_n=g.agreement.count(),
+                agreement_lo=agree_lo, agreement_hi=agree_hi,
+                abstention_delta_lo=abstain_lo, abstention_delta_hi=abstain_hi,
+                new_abstentions=g.abstention_delta.eq(1).sum(),
+                new_answers=g.abstention_delta.eq(-1).sum(), capped_pairs=g.either_capped.sum(),
                 insufficient=g.unscorable.sum(), error_rows=g.error.sum(), overrides=g.override.sum(),
                 valid_orders=len(orders), flips=orders.agreement.ne(orders.reverse).sum())
 
@@ -127,6 +137,8 @@ def summarize(x, cfg):
             out.append(dict(source=source, dimension=dim, group=label,
                             **describe(frame, cfg["answer_analysis"], cfg["seed"])))
         add("overall", "all", group)
+        if source != REF:
+            add("sensitivity", "changed_uncapped", group[group.ordered_change & ~group.either_capped])
         for dim in ["access_level", "question_type", "retrieval", "context", "exact_overlap"]:
             for label, frame in group.groupby(dim):
                 add(dim, str(label), frame)

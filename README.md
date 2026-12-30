@@ -6,7 +6,7 @@ Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty
 
 ## Current checkpoint
 
-The [six operating points](results/operating_points.json) and [600-pair sample](results/answers_sampling.md) give 4,200 contexts and 1,077 distinct Qwen calls. [Calibration](results/judge_human_calibration.md) is complete. [Full judging](results/judge_full.md) uses Phi-4 rubric 2.1 with scoring disabled by default. Test scores are pending.
+The [six operating points](results/operating_points.json) and [600-pair sample](results/answers_sampling.md) give 4,200 contexts and 1,077 distinct Qwen calls. [Calibration](results/judge_human_calibration.md) is complete. [Full judging](results/judge_full.md) uses Phi-4 rubric 2.1 with scoring disabled by default. The full judge run is saved. The [statistical analysis guide](results/answers_analysis.md) covers calibration reliability, paired abstention changes and sensitivity to the answer length cap.
 
 The [Step 12 analysis guide](results/answers_analysis.md) explains how to preview the offline dashboard with simulated data and load verified scores later. **Simulation is for pipeline testing only.** The repository includes the code and frozen assignments. Generated demo tables and private test scores stay outside Git.
 

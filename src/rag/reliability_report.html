@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Permission-aware RAG | Paired evidence</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.5 system-ui;color:#193345;background:#f4f6f5;margin:auto;padding:4vw;max-width:1190px}
+header,section{background:white;padding:clamp(16px,3vw,38px);margin:0 0 19px;border-radius:14px}header{background:#143349;color:white}
+h1,h2{line-height:1.16;margin:10px 0 16px;letter-spacing:-.035em}h1{font-size:clamp(28px,4vw,46px)}p{max-width:84ch}small{letter-spacing:.1em;font-weight:700;color:#127364}header small{color:#8bddca}
+select{font:inherit;padding:6px;background:#f3f8f7;border:1px solid #98b9b4;border-radius:5px;margin:4px 12px 10px 0}
+div{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th,td{white-space:nowrap;padding:10px 7px;text-align:right;border-bottom:1px solid #dbe4e5}th:first-child,td:first-child{text-align:left}th{color:#53707b}b{color:#086558}
+#matrix{display:flex;gap:24px;flex-wrap:wrap}#matrix table{width:auto;min-width:225px}caption{text-align:left;font-weight:650;padding:8px 0}
+.note{font-size:14px;color:#526976}a{color:#056865}
+</style>
+<header><small>CSC2508 &nbsp; / &nbsp; PERMISSION-AWARE RAG</small>
+<h1>When does retrieval change whether Qwen answers?</h1>
+<p>600 question-user pairs across 93 users. The exact baseline searched only permitted passages. Qwen abstained on 106 baseline pairs. No held-out Phi-4 scores are included.</p></header>
+<section><small>01 &nbsp; / &nbsp; TEST SAMPLE &middot; QWEN</small>
+<h2>Abstention changes against exact retrieval</h2>
+<label>Access <select id="level"><option>overall</option><option>low</option><option>medium</option><option>high</option></select></label>
+<label>Pairs <select id="scope"><option value="all">All</option><option value="changed">Changed contexts</option><option value="changed_uncapped">Changed, neither side capped</option></select></label>
+<div id="out"></div>
+<p>New abstentions are pairs where only the strategy abstained. New answers are pairs where only the reference abstained. Net change equals their difference divided by the pairs shown. Positive values mean more abstentions. A refusal can be appropriate.</p>
+<p class="note">Overlap is the mean fraction of the five reference passages recovered. Changed subsets differ by strategy. Removing responses at the 192-token limit selects on output length. Use the full sample to compare methods. A dash indicates insufficient observations. A zero-width interval can reflect no observed switches.</p></section>
+<section><small>02 &nbsp; / &nbsp; DIRECT COMPARISONS</small><h2>Lossy settings on identical pairs</h2><div id="direct"></div>
+<p class="note">First minus second, in percentage points. Exploratory 98.33% intervals use 10,000 bootstrap draws with a Bonferroni adjustment across three contrasts. All generation intervals resample users within access level, preserving the observed sample mix. Access groups differ in question composition.</p></section>
+<section><small>03 &nbsp; / &nbsp; DEVELOPMENT ONLY</small><h2>How closely did the reviewers agree?</h2>
+<label>Grading task <select id="metric"><option>agreement</option><option>correctness</option></select></label>
+<div id="rates"></div><div id="matrix"></div>
+<p>Rows show the first rater and columns the second. Diagonals show exact matches. Each task has 25 examples across 22 users. Phi-4 uses raw decisions. Agreement decisions were reused from v2.0.</p>
+<p class="note">Cohen's kappa accounts for chance under the observed rating frequencies. Linear weights give partial credit for adjacent numeric grades. U (unscorable) counts as a category only for unweighted kappa and exact matches. Weighted estimates use only jointly numeric examples. Development intervals resample users, carrying both ratings together. These examples informed rubric changes and cannot establish independent test accuracy.</p></section>
+<section><small>04 &nbsp; / &nbsp; METHODS</small><p>Unless otherwise specified, intervals are pointwise 95% bootstrap percentile intervals using 2,000 draws, seed 42. Sparse subgroups can be unstable. They describe sampling uncertainty under this design and omit systematic measurement error. The primary semantic comparison awaits verified judging results.</p></section>
+<script>
+/* DATA */
+const el=id=>document.getElementById(id),fmt=(x,d=2)=>x==null?'&mdash;':x.toFixed(d),pct=x=>x==null?'&mdash;':fmt(x*100,1)+'%',pp=x=>x==null?'&mdash;':fmt(100*x),ci=(a,b,f)=>a==null?'&mdash;':f(a)+' to '+f(b)
+const names={in_search_ef32:'In-search / lossy',in_search_ef128:'In-search / near-exact',per_role_ef8:'Per-role / lossy',per_role_ef32:'Per-role / near-exact',postfilter_c5_ef32:'Post-filter / lossy',postfilter_c500_ef512:'Post-filter / near-exact'}
+const tr=(row,tag='td')=>'<tr>'+row.map(s=>'<'+tag+'>'+s+'</'+tag+'>').join('')+'</tr>'
+const table=(id,headers,rows)=>el(id).innerHTML='<table>'+tr(headers,'th')+rows.map(r=>tr(r)).join('')+'</table>'
+function show(){
+let rows=gen.filter(r=>r.level===el('level').value&&r.scope===el('scope').value)
+table('out',['Method','Pairs','Changed','Overlap','New abstentions','New answers','Net (pp)','95% interval'],rows.map(r=>[names[r.source],r.n,r.changed,pct(r.overlap),r.new_abstentions,r.new_answers,'<b>'+pp(r.delta)+'</b>',ci(r.lo,r.hi,pp)]))
+table('direct',['First','Second','Pairs','Gap (pp)','Adjusted interval'],contrasts.map(r=>[names[r.first],names[r.second],r.pairs,pp(r.delta),ci(r.lo,r.hi,pp)]))
+let selected=rel.filter(r=>r.metric===el('metric').value)
+table('rates',['Raters','Match','95% interval','Kappa','95% interval','Weighted','Numeric n'],selected.map(r=>[r.first+' / '+r.second,pct(r.exact),ci(r.exact_lo,r.exact_hi,pct),fmt(r.kappa),ci(r.kappa_lo,r.kappa_hi,fmt),fmt(r.linear_kappa),r.numeric_n]))
+el('matrix').innerHTML=selected.map(r=>{
+let m=cm.filter(c=>c.first===r.first&&c.second===r.second&&c.metric===r.metric),levels=[...new Set(m.map(c=>c.row))]
+return '<table><caption>'+r.first+' / '+r.second+'</caption>'+tr(['',...levels],'th')+levels.map(x=>'<tr><th>'+x+'</th>'+m.filter(c=>c.row===x).map(c=>'<td style="background:rgba('+(c.column===x?'23,168,139':'242,150,64')+','+Math.min(.7,c.count*.075)+')">'+c.count+'</td>').join('')+'</tr>').join('')+'</table>'}).join('')
+}
+document.querySelectorAll('select').forEach(s=>s.onchange=show);show()
+</script></html>
