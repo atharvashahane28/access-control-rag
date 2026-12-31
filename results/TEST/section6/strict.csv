@@ -1,0 +1,7 @@
+source,comparisons,full,strict_full
+in_search_ef128,600,598,598
+in_search_ef32,600,587,585
+per_role_ef32,600,593,592
+per_role_ef8,600,543,540
+postfilter_c500_ef512,600,600,600
+postfilter_c5_ef32,600,519,513

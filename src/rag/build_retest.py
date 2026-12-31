@@ -17,7 +17,7 @@ def notebook():
         if kind == "code":
             cell.update(execution_count=None, outputs=[])
         cells.append(cell)
-    code = Path(__file__).with_name("retest.py").read_text(encoding="utf8")
+    code = Path(__file__).with_name("frozen_retest.py").read_text(encoding="utf8")
     code = "\n".join(line for line in code.splitlines() if not line.startswith("from ."))
     add(code)
     add(f'retest_version = "{sha(code.encode())}"\n' + """
