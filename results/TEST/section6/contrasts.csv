@@ -1,0 +1,39 @@
+scope,contrast,estimate,lo,hi,lo_bonf18,hi_bonf18,valid_draws
+all,in_search_ef128 high - low in department full,0.010000,0.000000,0.026179,0.000000,0.039604,20000
+all,in_search_ef128 cross_department - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all,in_search_ef128 mixed - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all,in_search_ef32 high - low in department full,0.015000,0.000000,0.033333,0.000000,0.045189,20000
+all,in_search_ef32 cross_department - in department full,0.000000,-0.038817,0.036447,-0.060865,0.053492,20000
+all,in_search_ef32 mixed - in department full,-0.007915,-0.058193,0.033168,-0.089151,0.053520,20000
+all,per_role_ef32 high - low in department full,0.005000,0.000000,0.014354,0.000000,0.019704,20000
+all,per_role_ef32 cross_department - in department full,0.000000,-0.021739,0.018070,-0.035211,0.027778,20000
+all,per_role_ef32 mixed - in department full,-0.022840,-0.067814,0.008772,-0.101225,0.021761,20000
+all,per_role_ef8 high - low in department full,-0.004552,-0.091113,0.074753,-0.159540,0.112184,20000
+all,per_role_ef8 cross_department - in department full,-0.014925,-0.085883,0.055641,-0.123642,0.096512,20000
+all,per_role_ef8 mixed - in department full,-0.039123,-0.106559,0.033276,-0.146380,0.072121,20000
+all,postfilter_c500_ef512 high - low in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all,postfilter_c500_ef512 cross_department - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all,postfilter_c500_ef512 mixed - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all,postfilter_c5_ef32 high - low in department full,0.150149,0.092787,0.211522,0.055404,0.238872,20000
+all,postfilter_c5_ef32 cross_department - in department full,-0.059701,-0.119247,-0.001135,-0.153731,0.034284,20000
+all,postfilter_c5_ef32 mixed - in department full,-0.054161,-0.141026,0.014031,-0.196589,0.048420,20000
+changed,miss when recall drops minus stable,0.251739,0.118182,0.387115,,,20000
+changed_uncapped,miss when recall drops minus stable,0.250108,0.112050,0.401031,,,20000
+all_reverse,in_search_ef128 high - low in department full,0.010000,0.000000,0.028777,0.000000,0.043796,20000
+all_reverse,in_search_ef128 cross_department - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all_reverse,in_search_ef128 mixed - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all_reverse,in_search_ef32 high - low in department full,0.020000,0.004878,0.039216,0.000000,0.053598,20000
+all_reverse,in_search_ef32 cross_department - in department full,0.000000,-0.039505,0.037601,-0.060365,0.056031,20000
+all_reverse,in_search_ef32 mixed - in department full,-0.015491,-0.066667,0.027919,-0.101852,0.048651,20000
+all_reverse,per_role_ef32 high - low in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all_reverse,per_role_ef32 cross_department - in department full,0.022388,0.000000,0.049383,0.000000,0.065845,20000
+all_reverse,per_role_ef32 mixed - in department full,-0.007915,-0.057557,0.031915,-0.092444,0.050823,20000
+all_reverse,per_role_ef8 high - low in department full,0.015373,-0.043805,0.079651,-0.083050,0.114175,20000
+all_reverse,per_role_ef8 cross_department - in department full,0.014925,-0.041865,0.070171,-0.069414,0.098794,20000
+all_reverse,per_role_ef8 mixed - in department full,-0.008820,-0.075763,0.057018,-0.114640,0.092700,20000
+all_reverse,postfilter_c500_ef512 high - low in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all_reverse,postfilter_c500_ef512 cross_department - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all_reverse,postfilter_c500_ef512 mixed - in department full,0.000000,0.000000,0.000000,0.000000,0.000000,20000
+all_reverse,postfilter_c5_ef32 high - low in department full,0.150224,0.079221,0.223390,0.041669,0.251722,20000
+all_reverse,postfilter_c5_ef32 cross_department - in department full,-0.059701,-0.126489,0.003334,-0.165465,0.038299,20000
+all_reverse,postfilter_c5_ef32 mixed - in department full,-0.046698,-0.131574,0.020849,-0.180579,0.052555,20000

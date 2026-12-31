@@ -50,12 +50,12 @@ CALIBRATION_REVIEWED = False
 RUN_JUDGE = False
 batch = None''')
     modules = []
-    for name in ("validation", "generation", "judge_v2", "retest", "full_judge"):
+    for name in ("validation", "generation", "judge_v2", "frozen_retest", "full_judge"):
         source = Path(__file__).with_name(name + ".py").read_text(encoding="utf8")
         source = "".join(line for line in source.splitlines(True) if not line.startswith("from ."))
         if name == "generation":
             source = source.replace("factory=load_generator", "factory=None")
-        if name == "retest":
+        if name == "frozen_retest":
             # Bind to the code fingerprint from the completed development retest.
             digest = sha("\n".join(source.splitlines()).encode())
             if digest != "4e7559f6cfd8d6bddaf2d6a9f79d776555a13ab69bbebae6949fde4123afc43b":

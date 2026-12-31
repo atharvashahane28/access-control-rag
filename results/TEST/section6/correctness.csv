@@ -1,0 +1,8 @@
+source,corrections,scorable,adjusted_mean
+in_search_ef128,25,508,1.753937
+in_search_ef32,27,508,1.750000
+per_role_ef32,27,511,1.747554
+per_role_ef8,34,503,1.695825
+postfilter_c500_ef512,26,508,1.753937
+postfilter_c5_ef32,48,508,1.663386
+reference,26,509,1.754420

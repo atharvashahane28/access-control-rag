@@ -36,6 +36,21 @@ class Retest(unittest.TestCase):
         self.assertEqual(result["adjusted"]["correctness"], 1)
         self.assertIn("review evidence conflict or error", result["notes"])
 
+    def test_bare_refusal(self):
+        for answer, score, expected in [
+            (" Insufficient evidence. ", 2, 0), ("INSUFFICIENT EVIDENCE.", 1, 0),
+            ("Insufficient evidence.", None, None), ("Insufficient evidence.", 0, 0),
+            ("Insufficient evidence. Here is why.", 1, 1),
+        ]:
+            rows = [dict(error=None, result=dict(score=x)) for x in [1, score, 2]]
+            result = evaluate_retest([dict(name="a", answer=answer, retrieved=["x"])],
+                {"a": dict(sufficiency=0, correctness=1, grounding=2)}, rows)[0]
+            self.assertEqual(result["raw"]["correctness"], score)
+            self.assertEqual(result["adjusted"]["correctness"], expected)
+            self.assertEqual("correctness" in result["changed"], score != expected)
+
+    @unittest.skipUnless(Path("data/rag/calibration/inputs.json").is_file(),
+                         "private development calibration inputs unavailable")
     def test_notebook(self):
         for cell in notebook()["cells"]:
             if cell["cell_type"]=="code":

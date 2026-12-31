@@ -62,12 +62,14 @@ Status values: Not started / In progress / Done / Skipped.
 | 9 | Build the RAG pipeline | Done | Qwen pilot on A100. Seven development references and two controls reviewed. All nine saved records verified. |
 | 10 | Generate answers | Done | Verified 600 pairs, 4,200 contexts and 1,077 distinct generation calls. |
 | 11 | Judge the answers | Done | [Calibration findings](results/judge_human_calibration.md) recorded. [Step 11.4](results/judge_full.md) freezes Phi-4 rubric 2.1. All 4,107 tasks completed. Six invalid grounding tasks require explicit missingness reporting. |
-| 12 | Run the analyses | Done | [Held-out findings and paired comparisons](results/TEST/README.md). Matched shared CPU timings to six settings and checked answer order and truncation sensitivity. |
+| 12 | Run the analyses | Done | [Held-out findings and paired comparisons](results/TEST/README.md). Matched shared CPU timings to six settings and checked answer order and truncation sensitivity. [Section 6 and refusal audit](results/TEST/section6/README.md). |
 | 13 | Stretch goals | Skipped (planned) | Only if time remains before the deadline. |
 | 14 | Write the report and presentation | Not started | |
 | 15 | Final checks and submission | Not started | |
 
 ## 3a. Handover notes
+
+- Track G completed the [Section 6 CPU audit](results/TEST/section6/README.md). Keep the original scores frozen and use the corrected copy for exploratory correctness.
 
 **Generation handoff**
 
@@ -406,6 +408,8 @@ Record every choice here so it is not re-decided.
 | Dec 27, 2026 | Step 11.4 preserves raw and adjusted Phi-4 scores, order checks and resumable checkpoints. Step 12 compares strategies with the exact reference within pairs and resamples users within access levels. | Keep simulated outcomes separate from test results. Agree on the cost comparison margin before examining test scores. |
 | Dec 24, 2026 | **Step 8 operating points** (lossy, near-exact): post-filtering `c5_ef32`, `c500_ef512`; in-search `ef32`, `ef128`; per-role `ef8`, `ef32`. Lossy is the cheapest setting tried; near-exact is the dev-selected setting. | One simple rule for all strategies that does not use test results. |
 | Dec 27, 2026 | **Shared timing run:** all 16 settings plus exact search, timed in one session on a reserved CSLab CPU machine; 5 rounds in random order, one thread, same 700 pairs, warm-up and repeats as before. Report the median round. | Same machine and moment for every strategy; rounds show how much timings vary. |
+| Dec 30, 2026 | Record the pre-test freeze of Phi-4 rubric 2.1. Revise correctness only and retain the other 2.0 judgments. | On 25 development cases raw correctness matches rose from 11 to 14 and 12 to 13 against the two independent reviewers. See [calibration](results/judge_human_calibration.md). |
+| Dec 30, 2026 | Use primary-order agreement with exact permitted search as the main endpoint. Correctness stays exploratory. | Agreement matched the reviewers on 20 and 19 of 25 cases. Correctness missed the 80% threshold. The post-test CPU correction zeros 213 positive bare-refusal scores without changing agreement or raw results. |
 
 ## 7. Open questions
 
@@ -414,4 +418,3 @@ Record every choice here so it is not re-decided.
 | Where and exactly when is the report submitted, do references count toward the 10 pages, and are slides or a presentation required? (Not on the course page; check Quercus or ask the instructor.) | Phase 5 |
 | Post-filtering was timed on a different machine from the one Track R will use. Do we re-time it on the Track R machine, in a new folder, so latencies are comparable? | Phase 3 |
 | Which GPU and runtime budget will the full generation and judging runs require after the Colab pilot? | Phase 1 |
-| Does the judge meet the agreement target on independent calibration cases? | Before test scoring |

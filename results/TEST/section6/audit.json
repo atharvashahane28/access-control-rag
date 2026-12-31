@@ -1,0 +1,10 @@
+{
+  "bare_positive_distinct": 62,
+  "bare_positive_rows": 213,
+  "one_sided": 90,
+  "full_one_sided": 12,
+  "distinct_full_one_sided": 9,
+  "strict_full": 339,
+  "changed": 511,
+  "empty_full_both_flags": 18
+}
