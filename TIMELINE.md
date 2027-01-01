@@ -4,7 +4,7 @@
 **Team:** Atharva Shahane, Patricio Pizaña
 **Source of truth for the plan:** the course project proposal
 **Due:** December 31, 2026. There is no day-by-day schedule: work happens when it can, in the order set out in Section 5.
-**Last updated:** December 27, 2026 (600 pairs, full judging and Step 12 simulation)
+**Evaluation status:** Steps 9–12 complete. See the [held-out results](results/TEST/README.md).
 
 ---
 
@@ -73,8 +73,8 @@ Status values: Not started / In progress / Done / Skipped.
 
 **Generation handoff**
 
-- Both [independent reviews](results/judge_human_calibration.md) are complete. Use the original private exports to run `notebooks/11_calibration_50.ipynb` with Phi-4 and the [v2 rubric](results/judge_rubric_v2.md).
-- The [600-pair sample](results/answer_sample.csv) is fixed. [Full generation](results/answers_generation.md) has passed a simulated 4,200-row run. It still needs the Step 8 handoff and six saved settings. Test answers still need verification.
+- Both [independent reviews](results/judge_human_calibration.md) are complete. Keep the original exports private.
+- The [600-pair sample](results/answer_sample.csv), [generation](results/answers_generation.md) and [judging](results/judge_full.md) are complete. Use the saved runs for analysis. The December 15 checkpoint predates these runs.
 - See the [notebook guide](notebooks/README.md) for reproduction and [judge comparison](results/judge_v2_review.md) for limitations.
 
 **Left open:**

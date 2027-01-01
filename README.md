@@ -12,7 +12,7 @@ The [six operating points](results/operating_points.json) and [600-pair sample](
 
 ### Evaluation policy
 
-Report answer agreement with the exact-context answer as the primary automated quality measure. Correctness is exploratory. Both answers can agree and still be wrong. The [review forms](calibration/) are retained for reproducibility. Keep individual ratings and generated test outputs private.
+Report answer agreement with the exact-context answer as the primary automated quality measure. See the [refusal audit](results/TEST/README.md#reading-the-results) before interpreting exploratory correctness scores. Both answers can agree and still be wrong. The [review forms](calibration/) are retained for reproducibility. Keep individual ratings and generated test outputs private.
 
 See the [notebook guide](notebooks/README.md), [sampling method](results/answers_sampling.md), [judge comparison](results/judge_v2_review.md) and [full generation instructions](results/answers_generation.md).
 
