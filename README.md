@@ -1,90 +1,115 @@
-# Permission-Aware RAG
+# Access Control in RAG: What Happens to the Answers?
 
-**Research question:** How much answer quality does a permission-aware retrieval strategy lose relative to exact search over the same permitted documents, and which users are affected?
+Companies increasingly use retrieval-augmented generation (RAG) to answer questions from their internal documents. Because employees have different permissions, the search step may only return passages that the person asking is allowed to read. Vector databases can enforce this in several ways, and the cheaper ones sometimes miss passages that the user was entitled to see.
 
-Atharva Shahane and Patricio Pizana · CSC2508, University of Toronto · Faculty: Nick Koudas
+This project measures how often that changes the final answer, and which users are affected. We compare three access-control strategies with an exact search over the same permitted passages, first on the passages they retrieve and then on the answers a language model writes from them.
 
-## Current checkpoint
+**Authors:** Atharva Shahane and Patricio Pizaña<br>
+**Course:** CSC2508 Advanced Data Systems, University of Toronto (Prof. Nick Koudas), Fall 2026
 
-The [six operating points](results/operating_points.json) and [600-pair sample](results/answers_sampling.md) give 4,200 contexts and 1,077 distinct Qwen calls. [Calibration](results/judge_human_calibration.md) is complete. [Full judging](results/judge_full.md) uses Phi-4 rubric 2.1 with scoring disabled by default. The full judge run is saved. The [statistical analysis guide](results/answers_analysis.md) covers calibration reliability, paired abstention changes and sensitivity to the answer length cap.
+## The three strategies
 
-**[Step 12 held-out findings](results/TEST/README.md)**. In-search ef128 preserved the reference answer on 598 of 600 pairs at 0.490 ms median retrieval latency. Exact permitted search took 2.281 ms. These are retrieval times only. See the [analysis guide](results/answers_analysis.md) for reproduction. Simulated outcomes are reserved for software checks and kept outside the published test folder.
+| Strategy | How it works | Main drawback |
+|---|---|---|
+| **Post-filtering** | Searches one shared index, then discards the passages the user may not see | Can return too few passages, or none |
+| **In-search filtering** | Searches the same index, but only permitted passages can enter the result | Can still miss passages when the search is kept short |
+| **Per-role indexes** | Keeps a separate index for each role and merges the results | Stores the same passage many times |
 
-### Evaluation policy
+All three use HNSW graph indexes in [FAISS](https://github.com/facebookresearch/faiss).
 
-Report answer agreement with the exact-context answer as the primary automated quality measure. See the [refusal audit](results/TEST/README.md#reading-the-results) before interpreting exploratory correctness scores. Both answers can agree and still be wrong. The [review forms](calibration/) are retained for reproducibility. Keep individual ratings and generated test outputs private.
+## Results
 
-See the [notebook guide](notebooks/README.md), [sampling method](results/answers_sampling.md), [judge comparison](results/judge_v2_review.md) and [full generation instructions](results/answers_generation.md).
+Each strategy was tested at a cheap setting and at a near-exact one. *Overlap* is the share of the exact top five passages that the strategy also found, measured on 29,839 question-user pairs. *Answers preserved* counts how many of 600 answers kept the same meaning as the answer based on exact search, as judged by a second language model.
 
-See [TIMELINE.md](TIMELINE.md) for completed milestones, key results, and the ordered next steps.
+| Strategy | Setting | Overlap, low-access users | Overlap, high-access users | Answers preserved | Median search time | Memory |
+|---|---|---:|---:|---:|---:|---:|
+| Post-filtering | cheap | 0.540 | 0.888 | 519 / 600 | 0.18 ms | 185 MiB |
+| In-search filtering | cheap | 0.935 | 0.989 | 587 / 600 | 0.16 ms | 185 MiB |
+| Per-role indexes | cheap | 0.926 | 0.921 | 543 / 600 | 0.08 ms | 3,863 MiB |
+| Post-filtering | near-exact | 0.984 | 1.000 | 600 / 600 | 1.66 ms | 185 MiB |
+| In-search filtering | near-exact | 0.985 | 1.000 | 598 / 600 | 0.49 ms | 185 MiB |
+| Per-role indexes | near-exact | 0.995 | 0.990 | 593 / 600 | 0.18 ms | 3,863 MiB |
+| Exact search | reference | 1.000 | 1.000 | reference | 2.28 ms | 7,225 MiB |
 
-**Working from another computer? Start with [SETUP.md](SETUP.md): clone, install pinned CPU dependencies, restore the checkpoint, and validate.** A GPU is not needed to continue retrieval work.
+- **Cheap post-filtering is hardest on users with less access.** It preserves 82% of answers for low-access users and 94% for high-access users.
+- **In-search filtering avoids most of that loss.** At the cheap setting it does the same amount of search work as post-filtering, yet 13 answers change instead of 81.
+- **Per-role indexes are fast and treat users almost equally,** but they need about 21 times the memory of a single shared index.
+- **Exact search is sometimes the better choice.** For users who may read up to about 6% of the corpus, it is faster than near-exact in-search filtering and misses nothing.
+- **Which passages are lost matters.** When the retrieved passages changed, 69% of answers still kept their meaning. That fell to 49% when the search lost passages labelled as relevant.
 
-## How the experiments work
+![Overlap with exact search plotted against search time for low-, medium- and high-access users](results/timing_test_overlap_latency.png)
 
-- **Corpus:** all 57,600 cleaned FiQA passages, embedded with `all-mpnet-base-v2`.
-- **Permissions:** 20 synthetic departments, 60 overlapping roles, and 100 users. A pair is eligible only when the user can access at least one relevant passage.
-- **Development:** 500 questions / 23,062 eligible question-user pairs, used to select parameters.
-- **Test:** all 648 questions / 29,839 eligible pairs. Retrieval quality is evaluated on every pair for each of nine configurations.
-- **Timing:** 700 sampled pairs per split, one warm-up and three repetitions, one CPU thread. Reported p50/p95 summarize each pair's median request latency.
-- **Reference:** exact top-5 search over each user's permitted corpus. Exact-neighbor overlap and recall of permitted FiQA relevance labels are separate metrics.
+*Overlap with exact search against median search time, for all 16 settings we tested.*
 
-Post-filtering searches the shared HNSW index, removes forbidden candidates, and returns up to five passages without refilling. Candidate counts (5–500) are **not corpus sample sizes**. Development selected **500 candidates, efSearch=512**, frozen before test evaluation. These results measure retrieval, not generated-answer quality.
+## How the study was set up
 
-## Setup and commands
+- **Data.** We used 57,600 passages from [FiQA](https://sites.google.com/view/fiqa/), a financial question-answering dataset distributed with the BEIR benchmark, embedded with `all-mpnet-base-v2`.
+- **Permissions.** FiQA has no access rules, so we built a synthetic organization with 20 departments, 60 roles and 100 users. On average, low-access users can read 5% of the corpus, medium-access users 22% and high-access users 83%.
+- **Settings.** All settings were chosen on 500 development questions. The 648 test questions were used only to report results.
+- **Answers.** Qwen2.5-7B-Instruct wrote the answers, and Phi-4 compared each one with the answer based on exact search. We also scored 50 development cases by hand to see how far the judge could be trusted.
+- **Timing.** Every setting was timed in a single session on a reserved machine, using one CPU thread.
 
-Run from the repository root. Settings live in [configs/config.yaml](configs/config.yaml).
+### Limitations
 
-The commands below describe the original full pipeline. For continuing from saved artifacts, follow [the new-machine setup](SETUP.md) and use `requirements-cpu.txt` instead.
+The permissions are synthetic, and the study covers one dataset, one embedding model, one answer model and one judge. "Preserved" means that two answers agree, not that either is correct. The judge's correctness scores proved unreliable, so we draw no conclusions from them. Each near-exact setting changed the retrieved passages for at most 22 of the 600 questions, too few to separate small differences between them.
 
-```bash
-python3 -m venv env
-source env/bin/activate
-python -m pip install -r requirements.txt
-python -m src.hello
-```
+## Repository layout
 
-On the existing Windows setup, use `.\.venv\Scripts\python.exe` instead of `python`. GPU embedding requires CUDA-enabled PyTorch; the verified environment is recorded in the [GPU run report](results/gpu_embedding_run.md).
-
-For a fresh data/embedding run, point `HF_HOME` at the project cache before embedding: `export HF_HOME="$PWD/data/hf-cache"` (bash) or `$env:HF_HOME = "$PWD\data\hf-cache"` (PowerShell).
-
-```bash
-python -m src.data
-python -m src.check_data
-python -m src.embed --test
-python -m src.embed
-python -m src.check_embeddings
-python -m src.organization
-python -m src.reference
-```
-
-Post-filtering preparation requires the configured pinned model snapshot in `data/hf-cache/hub/`. Restore the existing cache/artifacts on this machine, or cache that revision before preparing a new run.
-
-```bash
-python -m src.postfilter --stage prepare
-python -m src.postfilter --stage dev
-python -m src.postfilter --stage test
-# Alternatively, run these stages in order:
-python -m src.postfilter --stage all
-
-python -m unittest discover -s tests -v
-python -m src.postfilter_audit
-```
-
-Completed stages refuse replacement without `--force`; `all` can reuse a validated preparation. Preserve the shared checkpoint. Run new experiments in separate output directories. Original test embeddings, organization, and reference are never overwritten. `test` requires a valid development selection and does not choose a new winner.
-
-## Results and artifacts
-
-| Report | Contents |
+| Path | Contents |
 |---|---|
-| [Development benchmark](results/postfilter_dev.md) | Parameter selection, full sweep, tables, and plots |
-| [Test benchmark](results/postfilter_test.md) | Frozen-selection results and full descriptive sweep |
-| [Per-role test benchmark](results/per_role_test.md) | Accuracy, latency and memory of one index per role |
-| [In-search test benchmark](results/in_search_test.md) | Accuracy, latency and memory of filtering inside the search |
-| [Retrieval findings](results/retrieval_summary.md) | Comparison of the three strategies and the settings used for the answer experiments |
-| [Shared timing run](results/timing_test.md) | Speed of every strategy and exact search, measured in one session |
-| [Audit summary](results/postfilter_audit.json) | Independent checks of all saved outputs |
-| [Organization](results/organization_summary.md) | Roles, users, permissions, and workload counts |
-| [Permitted reference](results/permitted_reference.md) | Exact-search retrieval baseline |
+| [`src/`](src) | Data preparation, the three strategies, timing and reports |
+| [`src/rag/`](src/rag) | Answer generation, judging and statistical analysis |
+| [`configs/config.yaml`](configs/config.yaml) | Experiment settings |
+| [`notebooks/`](notebooks) | Colab notebooks for the GPU steps |
+| [`results/`](results) | Reports, tables and plots |
+| [`tests/`](tests) | Unit tests, including checks that no forbidden passage is returned |
+| [`TIMELINE.md`](TIMELINE.md) | Project log, with the reasons behind each decision |
 
-Small aggregate CSVs and plots are in `results/postfilter_*`. Large generated artifacts are under ignored `data/`; the benchmark uses `data/benchmarks/postfilter/<model>/`. Datasets, vectors, raw results, indexes, model caches, `data.zip`, and local environments are **not included in Git**. Restore the shared checkpoint before reproducing experiments.
+The most useful reports are:
+
+- [Retrieval findings](results/retrieval_summary.md): the three strategies compared
+- [Shared timing run](results/timing_test.md): search times for every setting
+- [Answer results](results/TEST/README.md) and [breakdown by access level](results/TEST/section6/README.md)
+- [Judge calibration](results/judge_human_calibration.md): how the AI judge compared with our own scores
+- Individual test reports for [post-filtering](results/postfilter_test.md), [in-search filtering](results/in_search_test.md) and [per-role indexes](results/per_role_test.md)
+
+## Running the code
+
+The project uses Python 3.13. To install the pinned CPU packages and run the tests on Linux or macOS:
+
+```bash
+git clone https://github.com/atharvashahane28/access-control-rag.git
+cd access-control-rag
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-cpu.txt
+.venv/bin/python -m unittest discover -s tests
+```
+
+The tests run on small made-up examples and need neither the dataset nor a GPU. [SETUP.md](SETUP.md) has instructions for Windows.
+
+The full experiments need several gigabytes of embeddings, indexes and saved results, which are not stored in this repository. Project members can restore them from a private checkpoint by following [SETUP.md](SETUP.md). With that data in place, each strategy runs in stages, and the development stage must finish before the test stage:
+
+```bash
+# Post-filtering
+.venv/bin/python -m src.postfilter --stage dev
+.venv/bin/python -m src.postfilter --stage test
+
+# Per-role indexes
+.venv/bin/python -m src.per_role --stage build
+.venv/bin/python -m src.per_role --stage dev
+.venv/bin/python -m src.per_role --stage test
+.venv/bin/python -m src.per_role --stage memory
+.venv/bin/python -m src.per_role --stage report
+
+# In-search filtering
+.venv/bin/python -m src.in_search --stage dev
+.venv/bin/python -m src.in_search --stage test
+.venv/bin/python -m src.in_search --stage report
+
+# All strategies timed together
+.venv/bin/python -m src.timing --session my-run
+```
+
+Finished results are protected, so a completed stage will not run again unless `--force` is given.
+
+To rebuild the data from scratch, install `requirements.txt`, which adds the embedding libraries, and run `src.data`, `src.embed`, `src.organization` and `src.reference` in that order, followed by `src.postfilter --stage prepare`. That last step also needs the embedding model cached in `data/hf-cache/`. A GPU is recommended for the embedding step. Answer generation and judging ran on Google Colab GPUs and are described in the [notebook guide](notebooks/README.md).
